@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import {
   type MouseEvent,
   type Ref,
@@ -165,14 +166,20 @@ function ContentCategoryView({
   if (!items) {
     if (category === "writing") {
       return (
-        <div className="relative flex w-full flex-col items-start gap-2">
+        <div
+          data-transition-pending="true"
+          className="relative flex w-full flex-col items-start gap-2"
+        >
           <Card variant="Horizontal" title="" year="" />
           <Card variant="Horizontal" title="" year="" />
         </div>
       );
     }
     return (
-      <div className="relative flex w-full flex-col items-start gap-2 md:flex-row">
+      <div
+        data-transition-pending="true"
+        className="relative flex w-full flex-col items-start gap-2 md:flex-row"
+      >
         <div className="relative flex w-full flex-col items-start justify-center gap-2 md:min-w-px md:flex-[1_0_0]">
           <Card variant="Default" aspectClass="aspect-[160/90]" title="" year="" />
           <Card variant="Default" aspectClass="aspect-[160/90]" title="" year="" />
@@ -404,7 +411,11 @@ function MediaMasonry({ folder }: { folder: string }) {
 
   if (!items) {
     return (
-      <div ref={containerRef} className="relative w-full">
+      <div
+        ref={containerRef}
+        data-transition-pending="true"
+        className="relative w-full"
+      >
         <div className="w-full columns-2 gap-2 md:columns-3">
           {SKELETON_ASPECTS.map((aspectClass, index) => (
             <div key={index} className="break-inside-avoid pb-2">
@@ -716,8 +727,11 @@ export function Navigation({
   initialOpen?: boolean;
   syncUrl?: boolean;
 }) {
+  const router = useRouter();
   const [isOpen, setIsOpen] = useState(initialOpen);
+  const [animatePanelOpen, setAnimatePanelOpen] = useState(!initialOpen);
   const [isSmall, setIsSmall] = useState(false);
+  const prefetchedHomeRef = useRef(false);
   const [activeTab, setActiveTab] = useState<NavTab>(initialTab);
   const [mobileView, setMobileView] = useState<"menu" | "tab">(initialOpen ? "tab" : "menu");
   const [copied, setCopied] = useState(false);
@@ -744,6 +758,58 @@ export function Navigation({
     },
     [syncUrl],
   );
+
+  const prefetchHome = useCallback(() => {
+    if (syncUrl || prefetchedHomeRef.current) return;
+    prefetchedHomeRef.current = true;
+    router.prefetch("/");
+  }, [router, syncUrl]);
+
+  useEffect(() => {
+    if (syncUrl || prefetchedHomeRef.current) return;
+
+    let cancelled = false;
+    let idleId: number | null = null;
+    let timerId: number | null = null;
+
+    const runPrefetch = () => {
+      if (cancelled || prefetchedHomeRef.current) return;
+      const bootstrap = window.__ptBootstrap;
+      if (bootstrap && bootstrap.state === "running") {
+        bootstrap.done.then(() => {
+          if (!cancelled) prefetchHome();
+        });
+        return;
+      }
+      prefetchHome();
+    };
+
+    const scheduleIdlePrefetch = () => {
+      if (cancelled || prefetchedHomeRef.current) return;
+      if (typeof window.requestIdleCallback === "function") {
+        idleId = window.requestIdleCallback(runPrefetch, { timeout: 2000 });
+      } else {
+        timerId = window.setTimeout(runPrefetch, 400);
+      }
+    };
+
+    if (document.readyState === "complete") {
+      scheduleIdlePrefetch();
+    } else {
+      window.addEventListener("load", scheduleIdlePrefetch, { once: true });
+    }
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("load", scheduleIdlePrefetch);
+      if (idleId !== null && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+      }
+    };
+  }, [prefetchHome, syncUrl]);
 
   const onAppScroll = useEffectEvent((currentY: number) => {
     if (isOpen) return;
@@ -822,6 +888,7 @@ export function Navigation({
     ref,
     () => ({
       openTab: (tab: NavTab) => {
+        setAnimatePanelOpen(true);
         setIsOpen(true);
         setActiveTab(tab);
         setMobileView("tab");
@@ -872,6 +939,9 @@ export function Navigation({
 
   const handleToggleOpen = () => {
     const next = !isOpen;
+    if (next) {
+      setAnimatePanelOpen(true);
+    }
     setIsOpen(next);
     if (next) {
       setMobileView("menu");
@@ -956,8 +1026,11 @@ export function Navigation({
 
         <TransitionLink
           href="/"
+          prefetch={false}
           aria-label="Barth Home"
           onClick={handleLogoClick}
+          onPointerEnter={prefetchHome}
+          onFocus={prefetchHome}
           onCovered={() => setIsOpen(false)}
           className="pointer-events-auto absolute top-[5px] left-[-32px] z-10 flex size-[71.36px] cursor-pointer items-center justify-center outline-none"
         >
@@ -980,7 +1053,11 @@ export function Navigation({
         <div aria-hidden="true" className="h-9 w-9 shrink-0" />
 
         {isOpen && (
-          <div className="nav-fade-in relative flex min-h-0 w-full flex-1 flex-col items-start gap-5 md:grid md:grid-cols-8 md:grid-rows-[minmax(0,1fr)] md:items-stretch md:gap-3">
+          <div
+            className={`${
+              animatePanelOpen ? "nav-fade-in " : ""
+            }relative flex min-h-0 w-full flex-1 flex-col items-start gap-5 md:grid md:grid-cols-8 md:grid-rows-[minmax(0,1fr)] md:items-stretch md:gap-3`}
+          >
             <div
               className={`${
                 mobileView === "menu" ? "flex" : "hidden"
