@@ -581,11 +581,12 @@
     });
 
   const waitFastAssets = async () => {
+    void app.offsetHeight;
     const vw = innerWidth;
     const vh = innerHeight;
     const fw =
       document.fonts && document.fonts.ready
-        ? waitCap(document.fonts.ready, 150)
+        ? waitCap(document.fonts.ready, 4000)
         : Promise.resolve();
     const imgW = [];
     for (const img of app.querySelectorAll("img")) {

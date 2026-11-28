@@ -759,6 +759,58 @@ export function Navigation({
     [syncUrl],
   );
 
+  const prefetchHome = useCallback(() => {
+    if (syncUrl || prefetchedHomeRef.current) return;
+    prefetchedHomeRef.current = true;
+    router.prefetch("/");
+  }, [router, syncUrl]);
+
+  useEffect(() => {
+    if (syncUrl || prefetchedHomeRef.current) return;
+
+    let cancelled = false;
+    let idleId: number | null = null;
+    let timerId: number | null = null;
+
+    const runPrefetch = () => {
+      if (cancelled || prefetchedHomeRef.current) return;
+      const bootstrap = window.__ptBootstrap;
+      if (bootstrap && bootstrap.state === "running") {
+        bootstrap.done.then(() => {
+          if (!cancelled) prefetchHome();
+        });
+        return;
+      }
+      prefetchHome();
+    };
+
+    const scheduleIdlePrefetch = () => {
+      if (cancelled || prefetchedHomeRef.current) return;
+      if (typeof window.requestIdleCallback === "function") {
+        idleId = window.requestIdleCallback(runPrefetch, { timeout: 2000 });
+      } else {
+        timerId = window.setTimeout(runPrefetch, 400);
+      }
+    };
+
+    if (document.readyState === "complete") {
+      scheduleIdlePrefetch();
+    } else {
+      window.addEventListener("load", scheduleIdlePrefetch, { once: true });
+    }
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("load", scheduleIdlePrefetch);
+      if (idleId !== null && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+      }
+    };
+  }, [prefetchHome, syncUrl]);
+
   const onAppScroll = useEffectEvent((currentY: number) => {
     if (isOpen) return;
     if (currentY > lastScrollY.current && currentY > 16) {
@@ -977,18 +1029,8 @@ export function Navigation({
           prefetch={false}
           aria-label="Barth Home"
           onClick={handleLogoClick}
-          onPointerEnter={() => {
-            if (!syncUrl && !prefetchedHomeRef.current) {
-              prefetchedHomeRef.current = true;
-              router.prefetch("/");
-            }
-          }}
-          onFocus={() => {
-            if (!syncUrl && !prefetchedHomeRef.current) {
-              prefetchedHomeRef.current = true;
-              router.prefetch("/");
-            }
-          }}
+          onPointerEnter={prefetchHome}
+          onFocus={prefetchHome}
           onCovered={() => setIsOpen(false)}
           className="pointer-events-auto absolute top-[5px] left-[-32px] z-10 flex size-[71.36px] cursor-pointer items-center justify-center outline-none"
         >

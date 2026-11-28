@@ -173,7 +173,7 @@ function renderBlock(
 }
 
 export function BlogPostRenderer({ post }: { post: PostDocument }) {
-  preload("/pt-init.js?v=1", { as: "script", fetchPriority: "high" });
+  preload("/pt-init.js?v=2", { as: "script", fetchPriority: "high" });
   preconnect(MEDIA_CDN_BASE);
   if (post.meta.coverImage) {
     try {
@@ -268,7 +268,7 @@ export function BlogPostRenderer({ post }: { post: PostDocument }) {
           )}
         </article>
       </main>
-      <script src="/pt-init.js?v=1" async fetchPriority="high" />
+      <script src="/pt-init.js?v=2" async fetchPriority="high" />
     </div>
   );
 }
