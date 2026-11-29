@@ -13,6 +13,7 @@ type CardProps = {
   imageWidth?: number | null;
   alt?: string;
   href?: string;
+  locked?: boolean;
   onClick?: () => void;
   priority?: boolean;
   className?: string;
@@ -57,6 +58,7 @@ export function Card({
   imageWidth,
   alt,
   href,
+  locked = false,
   onClick,
   priority = false,
   className,
@@ -64,12 +66,13 @@ export function Card({
   onImageLoad,
 }: CardProps) {
   const imageLoading = priority ? "eager" : "lazy";
+  const resolvedHref = locked ? undefined : href;
 
   const wrapIfLink = (content: React.ReactNode) => {
-    if (!href) return content;
+    if (!resolvedHref) return content;
     return (
       <TransitionLink
-        href={href}
+        href={resolvedHref}
         onCovered={onClick}
         className="block w-full shrink-0"
       >
@@ -124,7 +127,7 @@ export function Card({
         })
       : null;
 
-    const mediaTag = href ? (
+    const mediaTag = resolvedHref ? (
       <span
         style={style}
         className={`relative block w-full shrink-0 overflow-hidden rounded-[4px] bg-background-tertiary ${aspectClass || ""} ${className || ""}`}

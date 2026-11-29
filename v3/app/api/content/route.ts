@@ -17,11 +17,11 @@ export async function GET(request: NextRequest) {
     }
     return NextResponse.json(
       { category, items: index[category], updatedAt: index.updatedAt },
-      { headers: { "Cache-Control": "no-store" } },
+      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } },
     );
   }
 
   return NextResponse.json(index, {
-    headers: { "Cache-Control": "no-store" },
+    headers: { "Cache-Control": "no-store, no-cache, must-revalidate" },
   });
 }
