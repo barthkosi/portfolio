@@ -61,11 +61,25 @@ const SKELETON_ASPECTS = [
 const cachedMedia = new Map<string, MediaItem[]>();
 const inFlightMedia = new Map<string, Promise<MediaItem[]>>();
 const cachedCoverSizes = new Map<string, { width: number; height: number }>();
+const CONTENT_REVALIDATE_MIN_AGE_MS = 2000;
 let cachedContentIndex: ContentIndex | null = null;
+let cachedContentFetchedAt = 0;
 let inFlightContentIndex: Promise<ContentIndex> | null = null;
 
-async function fetchContentIndex(): Promise<ContentIndex> {
-  if (cachedContentIndex) return cachedContentIndex;
+async function fetchContentIndex({
+  revalidate = false,
+  force = false,
+}: {
+  revalidate?: boolean;
+  force?: boolean;
+} = {}): Promise<ContentIndex> {
+  const isFresh =
+    cachedContentIndex !== null &&
+    !force &&
+    (!revalidate || Date.now() - cachedContentFetchedAt < CONTENT_REVALIDATE_MIN_AGE_MS);
+  if (isFresh && cachedContentIndex) {
+    return cachedContentIndex;
+  }
   if (!inFlightContentIndex) {
     inFlightContentIndex = fetch("/api/content", { cache: "no-store" })
       .then(async (res) => {
@@ -74,6 +88,7 @@ async function fetchContentIndex(): Promise<ContentIndex> {
         }
         const data = (await res.json()) as ContentIndex;
         cachedContentIndex = data;
+        cachedContentFetchedAt = Date.now();
         return data;
       })
       .finally(() => {
@@ -107,33 +122,57 @@ function ContentCategoryView({
   );
 
   useEffect(() => {
-    if (cachedContentIndex) {
-      return;
-    }
-
     let active = true;
-    fetchContentIndex()
-      .then((index) => {
-        if (active) {
-          setFetchState({ index, error: null });
-        }
-      })
-      .catch((err: unknown) => {
-        if (active) {
+
+    const loadIndex = (options: { revalidate?: boolean; force?: boolean }) => {
+      fetchContentIndex(options)
+        .then((nextIndex) => {
+          if (!active) return;
+          setFetchState((prev) => {
+            if (prev.index === nextIndex && prev.error === null) {
+              return prev;
+            }
+            if (
+              prev.index &&
+              prev.error === null &&
+              prev.index.updatedAt === nextIndex.updatedAt &&
+              JSON.stringify(prev.index[category]) ===
+                JSON.stringify(nextIndex[category])
+            ) {
+              return prev;
+            }
+            return { index: nextIndex, error: null };
+          });
+        })
+        .catch((err: unknown) => {
+          if (!active || cachedContentIndex) return;
           setFetchState({
             index: null,
             error:
               err instanceof Error ? err.message : "Failed to load content",
           });
-        }
-      });
+        });
+    };
+
+    loadIndex({ revalidate: true });
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        loadIndex({ revalidate: true, force: true });
+      }
+    };
+
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
 
     return () => {
       active = false;
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
     };
-  }, []);
+  }, [category]);
 
-  const index = cachedContentIndex ?? fetchState.index;
+  const index = fetchState.index ?? cachedContentIndex;
   const error = index ? null : fetchState.error;
   const items = index ? (index[category] ?? []) : error ? [] : null;
 
@@ -223,6 +262,7 @@ function ContentCategoryView({
               image={item.coverImage ?? undefined}
               imageWidth={item.coverWidth}
               alt={cardTitle}
+              locked={isLocked}
               href={isLocked ? undefined : `/${category}/${item.slug}`}
               onClick={isLocked ? undefined : onNavigate}
               priority={index < 6}
@@ -257,6 +297,7 @@ function ContentCategoryView({
         image={item.coverImage ?? undefined}
         imageWidth={item.coverWidth}
         alt={cardTitle}
+        locked={isLocked}
         href={isLocked ? undefined : `/${category}/${item.slug}`}
         onClick={isLocked ? undefined : onNavigate}
         priority={index < 4}
