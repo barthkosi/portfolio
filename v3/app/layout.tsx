@@ -2,7 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { Instrument_Sans, Inter } from "next/font/google";
 import { PageTransitionProvider } from "@/components/interface/PageTransition";
 import { DisablePinchZoom } from "@/components/logic/DisablePinchZoom";
+import { SnapchatBrowserRedirect } from "@/components/logic/SnapchatBrowserRedirect";
 import { ThemeFavicon } from "@/components/logic/ThemeFavicon";
+import { SNAPCHAT_REDIRECT_BOOTSTRAP_SCRIPT } from "@/lib/snapchat-browser";
 import { DEFAULT_THEME_COLOR } from "@/lib/theme";
 import {
   SITE_DESCRIPTION,
@@ -152,11 +154,17 @@ export default function RootLayout({
     >
       <body className="antialiased">
         <script
+          dangerouslySetInnerHTML={{
+            __html: SNAPCHAT_REDIRECT_BOOTSTRAP_SCRIPT,
+          }}
+        />
+        <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
             __html: JSON.stringify(personJsonLd).replace(/</g, "\\u003c"),
           }}
         />
+        <SnapchatBrowserRedirect />
         <ThemeFavicon />
         <DisablePinchZoom />
         <PageTransitionProvider>
