@@ -203,17 +203,6 @@ function ContentCategoryView({
   );
 
   if (!items) {
-    if (category === "writing") {
-      return (
-        <div
-          data-transition-pending="true"
-          className="relative flex w-full flex-col items-start gap-2"
-        >
-          <Card variant="Horizontal" title="" year="" />
-          <Card variant="Horizontal" title="" year="" />
-        </div>
-      );
-    }
     return (
       <div
         data-transition-pending="true"
@@ -243,32 +232,6 @@ function ContentCategoryView({
     return (
       <div className="relative w-full py-4">
         <p className="label-xs text-content-tertiary">No published items yet.</p>
-      </div>
-    );
-  }
-
-  if (category === "writing") {
-    return (
-      <div className="relative flex w-full flex-col items-start gap-2">
-        {items.map((item, index) => {
-          const cardTitle = item.cardTitle || item.title;
-          const isLocked = Boolean(item.locked);
-          return (
-            <Card
-              key={item.id}
-              variant="Horizontal"
-              title={cardTitle}
-              year={isLocked ? "Coming soon" : formatPostYear(item.date)}
-              image={item.coverImage ?? undefined}
-              imageWidth={item.coverWidth}
-              alt={cardTitle}
-              locked={isLocked}
-              href={isLocked ? undefined : `/${category}/${item.slug}`}
-              onClick={isLocked ? undefined : onNavigate}
-              priority={index < 6}
-            />
-          );
-        })}
       </div>
     );
   }
