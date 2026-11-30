@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Instrument_Sans, Inter } from "next/font/google";
 import { PageTransitionProvider } from "@/components/interface/PageTransition";
 import { DisablePinchZoom } from "@/components/logic/DisablePinchZoom";
+import { ThemeFavicon } from "@/components/logic/ThemeFavicon";
 import { DEFAULT_THEME_COLOR } from "@/lib/theme";
 import {
   SITE_DESCRIPTION,
@@ -52,14 +53,69 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       {
-        url: "/favicon-light.svg",
-        type: "image/svg+xml",
+        url: "/favicon-dark-16x16.png",
+        type: "image/png",
+        sizes: "16x16",
+        media: "(prefers-color-scheme: dark)",
+      },
+      {
+        url: "/favicon-dark-32x32.png",
+        type: "image/png",
+        sizes: "32x32",
+        media: "(prefers-color-scheme: dark)",
+      },
+      {
+        url: "/favicon-dark-48x48.png",
+        type: "image/png",
+        sizes: "48x48",
+        media: "(prefers-color-scheme: dark)",
+      },
+      {
+        url: "/favicon-dark-192x192.png",
+        type: "image/png",
+        sizes: "192x192",
+        media: "(prefers-color-scheme: dark)",
+      },
+      {
+        url: "/favicon-dark.ico",
+        type: "image/x-icon",
+        media: "(prefers-color-scheme: dark)",
+      },
+      {
+        url: "/favicon-light-16x16.png",
+        type: "image/png",
+        sizes: "16x16",
         media: "(prefers-color-scheme: light)",
       },
       {
-        url: "/favicon-dark.svg",
-        type: "image/svg+xml",
-        media: "(prefers-color-scheme: dark)",
+        url: "/favicon-light-32x32.png",
+        type: "image/png",
+        sizes: "32x32",
+        media: "(prefers-color-scheme: light)",
+      },
+      {
+        url: "/favicon-light-48x48.png",
+        type: "image/png",
+        sizes: "48x48",
+        media: "(prefers-color-scheme: light)",
+      },
+      {
+        url: "/favicon-light-192x192.png",
+        type: "image/png",
+        sizes: "192x192",
+        media: "(prefers-color-scheme: light)",
+      },
+      {
+        url: "/favicon.ico",
+        type: "image/x-icon",
+        media: "(prefers-color-scheme: light)",
+      },
+    ],
+    apple: [
+      {
+        url: "/apple-touch-icon.png",
+        type: "image/png",
+        sizes: "180x180",
       },
     ],
   },
@@ -101,6 +157,7 @@ export default function RootLayout({
             __html: JSON.stringify(personJsonLd).replace(/</g, "\\u003c"),
           }}
         />
+        <ThemeFavicon />
         <DisablePinchZoom />
         <PageTransitionProvider>
           <div id="app-scroll" className="app-scroll">
