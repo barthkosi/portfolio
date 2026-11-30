@@ -53,35 +53,6 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       {
-        url: "/favicon-light-16x16.png",
-        type: "image/png",
-        sizes: "16x16",
-        media: "(prefers-color-scheme: light)",
-      },
-      {
-        url: "/favicon-light-32x32.png",
-        type: "image/png",
-        sizes: "32x32",
-        media: "(prefers-color-scheme: light)",
-      },
-      {
-        url: "/favicon-light-48x48.png",
-        type: "image/png",
-        sizes: "48x48",
-        media: "(prefers-color-scheme: light)",
-      },
-      {
-        url: "/favicon-light-192x192.png",
-        type: "image/png",
-        sizes: "192x192",
-        media: "(prefers-color-scheme: light)",
-      },
-      {
-        url: "/favicon.ico",
-        type: "image/x-icon",
-        media: "(prefers-color-scheme: light)",
-      },
-      {
         url: "/favicon-dark-16x16.png",
         type: "image/png",
         sizes: "16x16",
@@ -109,6 +80,35 @@ export const metadata: Metadata = {
         url: "/favicon-dark.ico",
         type: "image/x-icon",
         media: "(prefers-color-scheme: dark)",
+      },
+      {
+        url: "/favicon-light-16x16.png",
+        type: "image/png",
+        sizes: "16x16",
+        media: "(prefers-color-scheme: light)",
+      },
+      {
+        url: "/favicon-light-32x32.png",
+        type: "image/png",
+        sizes: "32x32",
+        media: "(prefers-color-scheme: light)",
+      },
+      {
+        url: "/favicon-light-48x48.png",
+        type: "image/png",
+        sizes: "48x48",
+        media: "(prefers-color-scheme: light)",
+      },
+      {
+        url: "/favicon-light-192x192.png",
+        type: "image/png",
+        sizes: "192x192",
+        media: "(prefers-color-scheme: light)",
+      },
+      {
+        url: "/favicon.ico",
+        type: "image/x-icon",
+        media: "(prefers-color-scheme: light)",
       },
     ],
     apple: [
