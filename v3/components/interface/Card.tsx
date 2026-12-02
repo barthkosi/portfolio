@@ -9,6 +9,7 @@ type CardProps = {
   aspectClass?: string;
   title?: string;
   year?: string;
+  external?: boolean;
   image?: string;
   imageWidth?: number | null;
   alt?: string;
@@ -26,13 +27,32 @@ const MEDIA_IMAGE_WIDTHS = [480] as const;
 const DEFAULT_IMAGE_WIDTHS = [480, 800] as const;
 const DEFAULT_IMAGE_SIZES = "(min-width: 768px) 300px, calc(100vw - 48px)";
 
+function ArrowUpRightIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="3 3 14 14"
+      fill="currentColor"
+      className={className}
+    >
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M5.22 14.78a.75.75 0 0 0 1.06 0l7.22-7.22v5.69a.75.75 0 0 0 1.5 0v-7.5a.75.75 0 0 0-.75-.75h-7.5a.75.75 0 0 0 0 1.5h5.69l-7.22 7.22a.75.75 0 0 0 0 1.06Z"
+      />
+    </svg>
+  );
+}
+
 function CardMeta({
   title,
   year,
+  external = false,
   className,
 }: {
   title: string;
   year: string;
+  external?: boolean;
   className?: string;
 }) {
   return (
@@ -42,8 +62,9 @@ function CardMeta({
       <span className="label-sm block h-fit w-fit min-w-0 truncate text-content-primary">
         {title}
       </span>
-      <span className="label-sm block h-fit w-fit shrink-0 whitespace-nowrap text-content-tertiary">
-        {year}
+      <span className="label-sm inline-flex h-fit w-fit shrink-0 items-center gap-0.5 whitespace-nowrap text-content-tertiary">
+        <span>{year}</span>
+        {external && <ArrowUpRightIcon className="size-3 shrink-0" />}
       </span>
     </span>
   );
@@ -54,6 +75,7 @@ export function Card({
   aspectClass,
   title = "Title",
   year = "2026",
+  external = false,
   image,
   imageWidth,
   alt,
@@ -70,6 +92,18 @@ export function Card({
 
   const wrapIfLink = (content: React.ReactNode) => {
     if (!resolvedHref) return content;
+    if (external) {
+      return (
+        <a
+          href={resolvedHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block w-full shrink-0"
+        >
+          {content}
+        </a>
+      );
+    }
     return (
       <TransitionLink
         href={resolvedHref}
@@ -110,8 +144,9 @@ export function Card({
           <span className="label-md block h-fit w-fit max-w-full shrink-0 truncate whitespace-nowrap text-content-primary">
             {title}
           </span>
-          <span className="label-xs block h-fit w-fit shrink-0 whitespace-nowrap text-content-tertiary">
-            {year}
+          <span className="label-xs inline-flex h-fit w-fit shrink-0 items-center gap-0.5 whitespace-nowrap text-content-tertiary">
+            <span>{year}</span>
+            {external && <ArrowUpRightIcon className="size-2.5 shrink-0" />}
           </span>
         </span>
       </span>,
@@ -242,12 +277,22 @@ export function Card({
         </span>
         <span className="hidden w-full shrink-0 md:pointer-fine:grid md:pointer-fine:grid-rows-[0fr] md:pointer-fine:opacity-0 md:pointer-fine:transition-card-reveal md:pointer-fine:group-hover:grid-rows-[1fr] md:pointer-fine:group-hover:opacity-100 motion-reduce:md:pointer-fine:transition-none">
           <span className="block min-h-0 overflow-hidden">
-            <CardMeta title={title} year={year} className="relative px-2 py-1" />
+            <CardMeta
+              title={title}
+              year={year}
+              external={external}
+              className="relative px-2 py-1"
+            />
           </span>
         </span>
       </span>
       {(title || year) && (
-        <CardMeta title={title} year={year} className="md:pointer-fine:hidden" />
+        <CardMeta
+          title={title}
+          year={year}
+          external={external}
+          className="md:pointer-fine:hidden"
+        />
       )}
     </span>,
   );

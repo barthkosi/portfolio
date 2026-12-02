@@ -71,6 +71,11 @@ type NotionPropertyValue = {
   status?: { name?: string } | null;
   date?: { start?: string | null } | null;
   checkbox?: boolean;
+  url?: string | null;
+};
+
+type NotionDatabaseObject = {
+  properties?: Record<string, { type?: string }>;
 };
 
 type NotionPageObject = {
@@ -246,10 +251,41 @@ function isLockedPage(page: NotionPageObject): boolean {
   return prop?.checkbox === true;
 }
 
+function normalizeLiveLink(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    if (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(trimmed)) {
+      try {
+        return new URL(`https://${trimmed}`).toString();
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+function getLiveLink(page: NotionPageObject): string | null {
+  const prop = getProperty(page, "Live Link");
+  if (!prop) return null;
+  const raw = prop.url ?? richTextToPlain(prop.rich_text);
+  return normalizeLiveLink(raw);
+}
+
 function isPublishedPage(page: NotionPageObject): boolean {
   if (page.archived || page.in_trash) return false;
   return (
-    getPageStatus(page).toLowerCase() === "finished" || isLockedPage(page)
+    getPageStatus(page).toLowerCase() === "finished" ||
+    isLockedPage(page) ||
+    Boolean(getLiveLink(page))
   );
 }
 
@@ -660,6 +696,8 @@ async function buildPostDocument(
   const cardTitle = richTextToPlain(cardTitleProp?.rich_text).trim();
 
   const locked = isLockedPage(page);
+  const liveLink = getLiveLink(page);
+  const isFinished = getPageStatus(page).toLowerCase() === "finished";
 
   const descriptionProp = getProperty(page, "Description");
   const description = richTextToPlain(descriptionProp?.rich_text).trim();
@@ -702,9 +740,10 @@ async function buildPostDocument(
     coverImage && !VIDEO_EXT_RE.test(coverImage)
       ? await probeImageDimensions(coverImage)
       : null;
-  const blocks = locked
-    ? []
-    : await transformBlocks(await fetchBlockChildren(page.id), page.id);
+  const blocks =
+    locked || !isFinished || Boolean(liveLink)
+      ? []
+      : await transformBlocks(await fetchBlockChildren(page.id), page.id);
 
   const meta: PostMeta = {
     id: page.id,
@@ -717,6 +756,7 @@ async function buildPostDocument(
     date,
     genre,
     ...(locked ? { locked: true } : {}),
+    ...(liveLink ? { liveLink } : {}),
     coverImage,
     ...(coverDimensions
       ? {
@@ -779,23 +819,76 @@ export async function syncNotionPageById(
   };
 }
 
+async function buildPublishedFilter(
+  databaseId: string,
+): Promise<Record<string, unknown>> {
+  const clauses: Array<Record<string, unknown>> = [];
+
+  try {
+    const db = await notionRequest<NotionDatabaseObject>(
+      `/databases/${databaseId}`,
+    );
+    const entries = Object.entries(db.properties ?? {});
+    const findProp = (target: string) =>
+      entries.find(([name]) => name.toLowerCase() === target.toLowerCase());
+
+    const statusEntry = findProp("Status");
+    if (statusEntry) {
+      const [name, schema] = statusEntry;
+      if (schema.type === "status") {
+        clauses.push({ property: name, status: { equals: "Finished" } });
+      } else {
+        clauses.push({ property: name, select: { equals: "Finished" } });
+      }
+    }
+
+    const lockedEntry = findProp("Locked");
+    if (lockedEntry && lockedEntry[1].type === "checkbox") {
+      clauses.push({
+        property: lockedEntry[0],
+        checkbox: { equals: true },
+      });
+    }
+
+    const liveLinkEntry = findProp("Live Link");
+    if (liveLinkEntry) {
+      const [name, schema] = liveLinkEntry;
+      if (schema.type === "url") {
+        clauses.push({ property: name, url: { is_not_empty: true } });
+      } else if (schema.type === "rich_text") {
+        clauses.push({
+          property: name,
+          rich_text: { is_not_empty: true },
+        });
+      }
+    }
+  } catch {
+    clauses.push({
+      property: "Status",
+      select: { equals: "Finished" },
+    });
+  }
+
+  if (clauses.length === 0) {
+    return {
+      property: "Status",
+      select: { equals: "Finished" },
+    };
+  }
+
+  if (clauses.length === 1) {
+    return clauses[0];
+  }
+
+  return { or: clauses };
+}
+
 async function queryPublishedPages(
   databaseId: string,
 ): Promise<NotionPageObject[]> {
   const pages: NotionPageObject[] = [];
   let cursor: string | undefined;
-  let filter: Record<string, unknown> = {
-    or: [
-      {
-        property: "Status",
-        select: { equals: "Finished" },
-      },
-      {
-        property: "Locked",
-        checkbox: { equals: true },
-      },
-    ],
-  };
+  const filter = await buildPublishedFilter(databaseId);
 
   do {
     const body: Record<string, unknown> = {
@@ -804,32 +897,10 @@ async function queryPublishedPages(
     };
     if (cursor) body.start_cursor = cursor;
 
-    let data: NotionListResponse<NotionPageObject>;
-    try {
-      data = await notionRequest<NotionListResponse<NotionPageObject>>(
-        `/databases/${databaseId}/query`,
-        { method: "POST", body },
-      );
-    } catch (err) {
-      if (
-        !cursor &&
-        "or" in filter &&
-        err instanceof Error &&
-        err.message.includes("(400)") &&
-        err.message.toLowerCase().includes("locked")
-      ) {
-        filter = {
-          property: "Status",
-          select: { equals: "Finished" },
-        };
-        data = await notionRequest<NotionListResponse<NotionPageObject>>(
-          `/databases/${databaseId}/query`,
-          { method: "POST", body: { filter, page_size: 100 } },
-        );
-      } else {
-        throw err;
-      }
-    }
+    const data = await notionRequest<NotionListResponse<NotionPageObject>>(
+      `/databases/${databaseId}/query`,
+      { method: "POST", body },
+    );
 
     pages.push(...(data.results ?? []));
     cursor = data.has_more && data.next_cursor ? data.next_cursor : undefined;

@@ -16,7 +16,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const posts: MetadataRoute.Sitemap = CONTENT_CATEGORIES.flatMap((category) =>
     index[category]
-      .filter((post) => !post.locked)
+      .filter((post) => !post.locked && !post.liveLink)
       .map((post) => ({
         url: `${SITE_URL}/${category}/${post.slug}`,
         lastModified: post.updatedAt,
