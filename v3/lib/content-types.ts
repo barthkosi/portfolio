@@ -83,6 +83,7 @@ export type PostMeta = {
   date: string | null;
   genre: string[];
   locked?: boolean;
+  liveLink?: string;
   coverImage: string | null;
   coverWidth?: number;
   coverHeight?: number;
