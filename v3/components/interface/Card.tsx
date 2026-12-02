@@ -31,14 +31,16 @@ function ArrowUpRightIcon({ className }: { className?: string }) {
   return (
     <svg
       aria-hidden="true"
-      viewBox="3 3 14 14"
-      fill="currentColor"
+      width="8"
+      height="8"
+      viewBox="0 0 8 8"
+      fill="none"
       className={className}
     >
       <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M5.22 14.78a.75.75 0 0 0 1.06 0l7.22-7.22v5.69a.75.75 0 0 0 1.5 0v-7.5a.75.75 0 0 0-.75-.75h-7.5a.75.75 0 0 0 0 1.5h5.69l-7.22 7.22a.75.75 0 0 0 0 1.06Z"
+        d="M7 1L1 7M7 6V1H2"
+        stroke="currentColor"
+        strokeWidth="0.8"
       />
     </svg>
   );
@@ -62,9 +64,9 @@ function CardMeta({
       <span className="label-sm block h-fit w-fit min-w-0 truncate text-content-primary">
         {title}
       </span>
-      <span className="label-sm inline-flex h-fit w-fit shrink-0 items-center gap-0.5 whitespace-nowrap text-content-tertiary">
+      <span className="label-sm inline-flex h-fit w-fit shrink-0 items-center gap-1 whitespace-nowrap text-content-tertiary">
         <span>{year}</span>
-        {external && <ArrowUpRightIcon className="size-3 shrink-0" />}
+        {external && <ArrowUpRightIcon className="size-2 shrink-0" />}
       </span>
     </span>
   );
@@ -144,9 +146,9 @@ export function Card({
           <span className="label-md block h-fit w-fit max-w-full shrink-0 truncate whitespace-nowrap text-content-primary">
             {title}
           </span>
-          <span className="label-xs inline-flex h-fit w-fit shrink-0 items-center gap-0.5 whitespace-nowrap text-content-tertiary">
+          <span className="label-xs inline-flex h-fit w-fit shrink-0 items-center gap-1 whitespace-nowrap text-content-tertiary">
             <span>{year}</span>
-            {external && <ArrowUpRightIcon className="size-2.5 shrink-0" />}
+            {external && <ArrowUpRightIcon className="size-2 shrink-0" />}
           </span>
         </span>
       </span>,
