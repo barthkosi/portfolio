@@ -26,7 +26,7 @@ export async function generateMetadata({
   }
 
   const post = await getCachedPost(category, slug);
-  if (!post || post.meta.locked) {
+  if (!post || post.meta.locked || post.meta.liveLink) {
     return {};
   }
 
@@ -92,7 +92,13 @@ export default async function ContentPostPage({
   }
 
   const post = await getCachedPost(category, slug);
-  if (!post || post.meta.locked) {
+  if (!post) {
+    redirect("/");
+  }
+  if (post.meta.liveLink) {
+    redirect(post.meta.liveLink);
+  }
+  if (post.meta.locked) {
     redirect("/");
   }
 

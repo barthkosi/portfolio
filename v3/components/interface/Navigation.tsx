@@ -252,19 +252,33 @@ function ContentCategoryView({
       <div className="relative flex w-full flex-col items-start gap-2">
         {items.map((item, index) => {
           const cardTitle = item.cardTitle || item.title;
+          const liveLink = item.liveLink;
           const isLocked = Boolean(item.locked);
           return (
             <Card
               key={item.id}
               variant="Horizontal"
               title={cardTitle}
-              year={isLocked ? "Coming soon" : formatPostYear(item.date)}
+              year={
+                liveLink
+                  ? "View Live"
+                  : isLocked
+                    ? "Coming soon"
+                    : formatPostYear(item.date)
+              }
+              external={Boolean(liveLink)}
               image={item.coverImage ?? undefined}
               imageWidth={item.coverWidth}
               alt={cardTitle}
-              locked={isLocked}
-              href={isLocked ? undefined : `/${category}/${item.slug}`}
-              onClick={isLocked ? undefined : onNavigate}
+              locked={isLocked && !liveLink}
+              href={
+                liveLink
+                  ? liveLink
+                  : isLocked
+                    ? undefined
+                    : `/${category}/${item.slug}`
+              }
+              onClick={liveLink || isLocked ? undefined : onNavigate}
               priority={index < 6}
             />
           );
@@ -286,6 +300,7 @@ function ContentCategoryView({
 
   const renderCard = (item: PostMeta, index: number) => {
     const cardTitle = item.cardTitle || item.title;
+    const liveLink = item.liveLink;
     const isLocked = Boolean(item.locked);
     return (
       <Card
@@ -293,13 +308,26 @@ function ContentCategoryView({
         variant="Default"
         style={getAspectStyle(item)}
         title={cardTitle}
-        year={isLocked ? "Coming soon" : formatPostYear(item.date)}
+        year={
+          liveLink
+            ? "View Live"
+            : isLocked
+              ? "Coming soon"
+              : formatPostYear(item.date)
+        }
+        external={Boolean(liveLink)}
         image={item.coverImage ?? undefined}
         imageWidth={item.coverWidth}
         alt={cardTitle}
-        locked={isLocked}
-        href={isLocked ? undefined : `/${category}/${item.slug}`}
-        onClick={isLocked ? undefined : onNavigate}
+        locked={isLocked && !liveLink}
+        href={
+          liveLink
+            ? liveLink
+            : isLocked
+              ? undefined
+              : `/${category}/${item.slug}`
+        }
+        onClick={liveLink || isLocked ? undefined : onNavigate}
         priority={index < 4}
         onImageLoad={
           item.coverWidth && item.coverHeight
