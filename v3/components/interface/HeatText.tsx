@@ -135,7 +135,9 @@ void main() {
   h = mix(h, field.b, clamp(level - 1.0, 0.0, 1.0));
   h = mix(h, field.a, clamp(level - 2.0, 0.0, 1.0));
   h = clamp(h * (1.0 + influence * 3.5), 0.0, 1.0);
-  float alpha = smoothstep(0.01, 0.2, influence);
+  // Stay transparent where no text field exists so the canvas never paints a
+  // background-colored box that can drift from the real page background.
+  float alpha = smoothstep(0.01, 0.2, influence) * smoothstep(0.0, 0.04, h);
   gl_FragColor = vec4(heatRamp(h) * alpha, alpha);
 }`;
 
