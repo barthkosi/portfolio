@@ -89,10 +89,10 @@ export function HomeClient({ initialTab }: { initialTab?: NavTab }) {
             contentClassName="flex w-full flex-col items-start gap-5"
           >
             <h1 className="body-sm w-full shrink-0 text-center text-pretty text-content-primary">
-              Barth is a design engineer building  beautiful and intuitive digital products.
+              Barth is a design engineer at Vyuba Studios, crafting intuitive digital products.
             </h1>
             <p className="body-sm w-full shrink-0 text-center text-pretty text-content-primary">
-              He has 4+ years of experience and has worked with businesses and studios building intuitive products.
+              Over the past 4+ years, he&apos;s partnered with startups, businesses, and studios to shape thoughtful user experiences.
             </p>
           </HeatText>
         </div>
