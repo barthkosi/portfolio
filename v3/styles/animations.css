@@ -18,6 +18,9 @@
       (HomeClient copy, quick links, and chrome via transition-home-fade)
    8. Avatar intro shimmer loop   --duration-loop (1500ms), --ease-fast
       (AvatarIntro SVG shimmer via .avatar-intro-shimmer)
+   9. Blog image lightbox         --duration-medium (400ms), --ease-fast
+      (shared element expand/collapse via the View Transition API;
+       root crossfade suppressed so only the image and scrim move)
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
@@ -31,6 +34,10 @@
   --duration-loop: 1500ms;
 
   --delay-short: 80ms;
+
+  /* Matches the showcase media frame so expanded images stay bounded. */
+  --lightbox-image-max-width: 1600px;
+  --lightbox-viewport-gutter: 32px;
 }
 
 /* --------------------------------------------------------------------------
@@ -131,5 +138,63 @@
   .avatar-intro-svg,
   .avatar-intro-shimmer {
     animation: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   5. Blog image lightbox
+   The transition names must match BLOG_IMAGE_TRANSITION_NAME and
+   BLOG_IMAGE_BACKDROP_TRANSITION_NAME in BlogImageLightbox.tsx.
+   -------------------------------------------------------------------------- */
+.blog-lightbox-backdrop {
+  view-transition-name: blog-image-backdrop;
+}
+
+.blog-lightbox-image {
+  view-transition-name: blog-image;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-group(blog-image),
+::view-transition-group(blog-image-backdrop) {
+  animation-duration: var(--duration-medium);
+  animation-timing-function: var(--ease-fast);
+}
+
+::view-transition-old(blog-image),
+::view-transition-new(blog-image),
+::view-transition-old(blog-image-backdrop),
+::view-transition-new(blog-image-backdrop) {
+  animation-duration: var(--duration-medium);
+  animation-timing-function: var(--ease-fast);
+}
+
+::view-transition-image-pair(blog-image) {
+  isolation: auto;
+}
+
+::view-transition-old(blog-image),
+::view-transition-new(blog-image) {
+  mix-blend-mode: normal;
+  width: 100%;
+  height: 100%;
+  overflow: clip;
+  object-fit: cover;
+  border-radius: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(blog-image),
+  ::view-transition-group(blog-image-backdrop),
+  ::view-transition-old(blog-image),
+  ::view-transition-new(blog-image),
+  ::view-transition-old(blog-image-backdrop),
+  ::view-transition-new(blog-image-backdrop) {
+    animation-duration: 0s;
   }
 }
