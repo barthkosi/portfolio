@@ -33,9 +33,12 @@ function getMediaImageSizes(count: number, isShowcase: boolean): string {
       ? "(min-width: 1664px) 1600px, (min-width: 768px) calc(100vw - 64px), calc(100vw - 32px)"
       : "(min-width: 1024px) 704px, (min-width: 768px) 640px, calc(100vw - 32px)";
   }
+  // Columns stay in a row at every breakpoint, so each image only occupies
+  // its share of the content width (page padding plus the 8px mobile/tablet gap).
+  const mobileGaps = 8 * (count - 1);
   return isShowcase
-    ? `(min-width: 1664px) ${Math.round(1600 / count)}px, (min-width: 768px) calc((100vw - 64px) / ${count}), calc(100vw - 32px)`
-    : `(min-width: 768px) ${Math.round(704 / count)}px, calc(100vw - 32px)`;
+    ? `(min-width: 1664px) ${Math.round(1600 / count)}px, (min-width: 768px) calc((100vw - 64px) / ${count}), calc((100vw - 32px - ${mobileGaps}px) / ${count})`
+    : `(min-width: 768px) ${Math.round(704 / count)}px, calc((100vw - 32px - ${mobileGaps}px) / ${count})`;
 }
 
 export function BlogMediaBlock({
@@ -63,7 +66,7 @@ export function BlogMediaBlock({
     <div
       className={
         className ??
-        `relative flex w-full shrink-0 flex-col items-start justify-center gap-2 md:flex-row lg:gap-4 ${topPadding} ${bottomPadding} ${desktopBleed}`
+        `relative flex w-full min-w-0 shrink-0 flex-row flex-nowrap items-start justify-center gap-2 lg:gap-4 ${topPadding} ${bottomPadding} ${desktopBleed}`
       }
     >
       {items.map((item, index) => {
@@ -88,7 +91,7 @@ export function BlogMediaBlock({
         return (
           <figure
             key={`${item.src}-${index}`}
-            className="relative flex w-full flex-col items-start justify-start gap-2 md:min-w-px md:flex-[1_0_0]"
+            className="relative flex min-w-0 flex-[1_0_0] flex-col items-start justify-start gap-2"
           >
             <div
               style={aspectStyle}
