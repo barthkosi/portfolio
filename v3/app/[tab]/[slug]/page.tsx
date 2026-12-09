@@ -35,9 +35,12 @@ export async function generateMetadata({
       ? post.meta.coverImage
       : null;
   const socialImage = coverImage ?? SITE_OG_IMAGE;
+  const pageTitle = {
+    absolute: `${post.meta.title} by ${SITE_NAME}`,
+  };
 
   return {
-    title: post.meta.title,
+    title: pageTitle,
     description: post.meta.description || undefined,
     alternates: {
       canonical: `/${category}/${post.meta.slug}`,
@@ -46,7 +49,7 @@ export async function generateMetadata({
       type: "article",
       url: `/${category}/${post.meta.slug}`,
       siteName: SITE_NAME,
-      title: post.meta.title,
+      title: pageTitle,
       description: post.meta.description || undefined,
       images: coverImage
         ? [
@@ -72,7 +75,7 @@ export async function generateMetadata({
     },
     twitter: {
       card: "summary_large_image",
-      title: post.meta.title,
+      title: pageTitle,
       description: post.meta.description || undefined,
       images: [socialImage],
     },
