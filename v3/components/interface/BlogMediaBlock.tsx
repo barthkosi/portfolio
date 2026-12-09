@@ -32,7 +32,6 @@ const VIDEO_EXT_RE = /\.(mp4|webm|mov)(\?.*)?$/i;
 const SINGLE_MEDIA_WIDTHS = [640, 1080, 1600] as const;
 const MULTI_STANDARD_WIDTHS = [480, 800] as const;
 const MULTI_SHOWCASE_WIDTHS = [480, 800, 1080] as const;
-const LIGHTBOX_WIDTHS = [1600, 2400] as const;
 
 type TransitionClaim = {
   release: () => void;
@@ -67,31 +66,6 @@ function getMediaImageSizes(count: number, isShowcase: boolean): string {
 
 function imageLabel(item: BlogMediaItem): string {
   return item.alt ?? item.caption ?? "";
-}
-
-function lightboxSrcFor(item: BlogMediaItem): string {
-  return getOptimizedImageProps({
-    src: item.src,
-    widths: LIGHTBOX_WIDTHS,
-    sizes: "1600px",
-    maxWidth: item.width,
-  }).src;
-}
-
-function readyLightboxSrc(fullSrc: string, fallback: string): string {
-  if (!fullSrc) return fallback;
-  if (fullSrc === fallback) return fullSrc;
-  const probe = new Image();
-  probe.src = fullSrc;
-  if (probe.complete && probe.naturalWidth > 0) return fullSrc;
-  return fallback || fullSrc;
-}
-
-function preloadLightboxSrc(src: string) {
-  if (!src) return;
-  const image = new Image();
-  image.decoding = "async";
-  image.src = src;
 }
 
 export function BlogMediaBlock({
@@ -159,9 +133,11 @@ export function BlogMediaBlock({
     nameTokenRef.current += 1;
     activeIndexRef.current = index;
     returnFocusRef.current = trigger;
-    const fallback = trigger.querySelector("img")?.currentSrc || item.src;
+    // Reuse the bitmap already on screen so the transition does not swap in a
+    // larger candidate that decodes halfway through the morph.
+    const displayed = trigger.querySelector("img")?.currentSrc || item.src;
     const next: LightboxImage = {
-      src: readyLightboxSrc(lightboxSrcFor(item), fallback),
+      src: displayed,
       alt: imageLabel(item),
       width: item.width,
       height: item.height,
@@ -256,8 +232,6 @@ export function BlogMediaBlock({
                   aria-expanded={isExpanded}
                   aria-label={label ? `Expand image: ${label}` : "Expand image"}
                   onClick={(event) => openImage(index, event.currentTarget)}
-                  onPointerEnter={() => preloadLightboxSrc(lightboxSrcFor(item))}
-                  onFocus={() => preloadLightboxSrc(lightboxSrcFor(item))}
                   style={{
                     ...aspectStyle,
                     viewTransitionName:

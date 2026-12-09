@@ -20,7 +20,8 @@
       (AvatarIntro SVG shimmer via .avatar-intro-shimmer)
    9. Blog image lightbox         --duration-medium (400ms), --ease-fast
       (shared element expand/collapse via the View Transition API;
-       root crossfade suppressed so only the image and scrim move)
+       the image group morphs geometry only — no cross-fade — so its
+       colors stay constant over the scrim)
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
@@ -143,8 +144,8 @@
 
 /* --------------------------------------------------------------------------
    5. Blog image lightbox
-   The transition names must match BLOG_IMAGE_TRANSITION_NAME and
-   BLOG_IMAGE_BACKDROP_TRANSITION_NAME in BlogImageLightbox.tsx.
+   The transition names must match blog-image in BlogImageLightbox.tsx
+   and blog-image-backdrop below.
    -------------------------------------------------------------------------- */
 .blog-lightbox-backdrop {
   view-transition-name: blog-image-backdrop;
@@ -154,38 +155,67 @@
   view-transition-name: blog-image;
 }
 
+::view-transition-group(root) {
+  animation: none;
+}
+
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
 }
 
-::view-transition-group(blog-image),
+::view-transition-old(root) {
+  opacity: 0;
+}
+
+/* The scrim fades in behind the image. The image group only morphs its box. */
 ::view-transition-group(blog-image-backdrop) {
+  z-index: 1;
   animation-duration: var(--duration-medium);
   animation-timing-function: var(--ease-fast);
 }
 
-::view-transition-old(blog-image),
-::view-transition-new(blog-image),
+::view-transition-group(blog-image) {
+  z-index: 2;
+  animation-duration: var(--duration-medium);
+  animation-timing-function: var(--ease-fast);
+}
+
 ::view-transition-old(blog-image-backdrop),
 ::view-transition-new(blog-image-backdrop) {
   animation-duration: var(--duration-medium);
   animation-timing-function: var(--ease-fast);
+  mix-blend-mode: normal;
 }
 
+/*
+  The default old/new cross-fade holds both snapshots at partial opacity.
+  With mix-blend-mode: normal that composite sits over the dark scrim and the
+  image looks dimmer mid-transition. Keep a single full-opacity snapshot and
+  let the group animation move it.
+*/
 ::view-transition-image-pair(blog-image) {
   isolation: auto;
 }
 
 ::view-transition-old(blog-image),
 ::view-transition-new(blog-image) {
+  animation: none;
   mix-blend-mode: normal;
-  width: 100%;
   height: 100%;
+  width: 100%;
   overflow: clip;
   object-fit: cover;
   border-radius: 16px;
+}
+
+::view-transition-old(blog-image) {
+  opacity: 0;
+}
+
+::view-transition-new(blog-image) {
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
