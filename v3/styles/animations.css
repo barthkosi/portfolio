@@ -144,8 +144,8 @@
 
 /* --------------------------------------------------------------------------
    5. Blog image lightbox
-   The transition names must match blog-image in BlogImageLightbox.tsx
-   and blog-image-backdrop below.
+   The transition names must match blog-image and blog-image-close in
+   BlogImageLightbox.tsx, and blog-image-backdrop below.
    -------------------------------------------------------------------------- */
 .blog-lightbox-backdrop {
   view-transition-name: blog-image-backdrop;
@@ -153,6 +153,31 @@
 
 .blog-lightbox-image {
   view-transition-name: blog-image;
+}
+
+/*
+  The close control is its own group so the root snapshot and the fading
+  scrim cannot tint it. The group stays invisible; the live button fades in
+  only after the morph finishes (see data-visible in BlogImageLightbox).
+*/
+.blog-lightbox-close {
+  view-transition-name: blog-image-close;
+  opacity: 0;
+}
+
+.blog-lightbox-close[data-visible="true"] {
+  opacity: 1;
+  transition: opacity var(--duration-fast) var(--ease-fast);
+}
+
+.blog-lightbox-close[data-visible="true"]:hover {
+  opacity: 0.8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blog-lightbox-close[data-visible="true"] {
+    transition: none;
+  }
 }
 
 ::view-transition-group(root) {
@@ -180,6 +205,19 @@
   z-index: 2;
   animation-duration: var(--duration-medium);
   animation-timing-function: var(--ease-fast);
+}
+
+::view-transition-group(blog-image-close) {
+  z-index: 3;
+  animation: none;
+  opacity: 0;
+}
+
+::view-transition-old(blog-image-close),
+::view-transition-new(blog-image-close) {
+  animation: none;
+  opacity: 0;
+  mix-blend-mode: normal;
 }
 
 ::view-transition-old(blog-image-backdrop),
@@ -221,10 +259,13 @@
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(blog-image),
   ::view-transition-group(blog-image-backdrop),
+  ::view-transition-group(blog-image-close),
   ::view-transition-old(blog-image),
   ::view-transition-new(blog-image),
   ::view-transition-old(blog-image-backdrop),
-  ::view-transition-new(blog-image-backdrop) {
+  ::view-transition-new(blog-image-backdrop),
+  ::view-transition-old(blog-image-close),
+  ::view-transition-new(blog-image-close) {
     animation-duration: 0s;
   }
 }

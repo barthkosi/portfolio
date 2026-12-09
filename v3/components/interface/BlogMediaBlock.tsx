@@ -6,6 +6,7 @@ import {
   BLOG_IMAGE_TRANSITION_NAME,
   BlogImageLightbox,
   runViewTransition,
+  viewTransitionWillRun,
   type LightboxImage,
 } from "@/components/interface/BlogImageLightbox";
 import { getOptimizedImageProps } from "@/lib/media";
@@ -79,6 +80,7 @@ export function BlogMediaBlock({
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [activeImage, setActiveImage] = useState<LightboxImage | null>(null);
   const [namedIndex, setNamedIndex] = useState<number | null>(null);
+  const [closeVisible, setCloseVisible] = useState(false);
   const triggerRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const activeIndexRef = useRef<number | null>(null);
@@ -106,6 +108,9 @@ export function BlogMediaBlock({
 
     const token = nameTokenRef.current;
     activeIndexRef.current = null;
+    // Drop the control before the close morph is captured, so it cannot ride
+    // along in the root snapshot and dim under the scrim.
+    flushSync(() => setCloseVisible(false));
     const finished = runViewTransition(() => {
       claimThumbnail(claimRef.current);
       setActiveIndex(null);
@@ -149,11 +154,21 @@ export function BlogMediaBlock({
       claimThumbnail(claimRef.current);
       setNamedIndex(index);
     });
-    runViewTransition(() => {
+    const animate = viewTransitionWillRun();
+    const openToken = nameTokenRef.current;
+    const finished = runViewTransition(() => {
       setNamedIndex(null);
       setActiveIndex(index);
       setActiveImage(next);
+      // Stay hidden through the morph. Reduced motion reveals it immediately.
+      setCloseVisible(!animate);
     });
+    if (finished) {
+      finished.then(() => {
+        if (!mountedRef.current || nameTokenRef.current !== openToken) return;
+        if (activeIndexRef.current === index) setCloseVisible(true);
+      });
+    }
   };
 
   if (items.length === 0) return null;
@@ -269,7 +284,9 @@ export function BlogMediaBlock({
           </figure>
         );
       })}
-      {activeImage && <BlogImageLightbox image={activeImage} onClose={closeImage} />}
+      {activeImage && (
+        <BlogImageLightbox image={activeImage} closeVisible={closeVisible} onClose={closeImage} />
+      )}
     </div>
   );
 }

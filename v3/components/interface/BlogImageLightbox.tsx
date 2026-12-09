@@ -18,6 +18,7 @@ export type LightboxImage = {
 
 type BlogImageLightboxProps = {
   image: LightboxImage;
+  closeVisible: boolean;
   onClose: () => void;
 };
 
@@ -27,6 +28,11 @@ type ViewTransitionDocument = Document & {
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** True when open and close will run inside document.startViewTransition. */
+export function viewTransitionWillRun(): boolean {
+  return typeof document.startViewTransition === "function" && !prefersReducedMotion();
 }
 
 function readPxVar(name: string, fallback: number): number {
@@ -70,7 +76,7 @@ export function runViewTransition(update: () => void): Promise<void> | null {
     flushSync(update);
   };
 
-  if (!start || prefersReducedMotion()) {
+  if (!viewTransitionWillRun() || !start) {
     apply();
     return null;
   }
@@ -87,20 +93,26 @@ export function runViewTransition(update: () => void): Promise<void> | null {
   }
 }
 
+/**
+ * Nav toggle plus, drawn already rotated 45°.
+ * The nav icon is a 20px box with two 12×1.5px round-capped bars centered
+ * on (10, 10). These strokes use that same length, thickness, and caps;
+ * the endpoints are the bar centers rotated 45° clockwise around (10, 10).
+ */
 function CloseIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true" className="block size-5">
       <path
-        d="M4.22 4.22a.75.75 0 0 1 1.06 0L8 6.94l2.72-2.72a.75.75 0 1 1 1.06 1.06L9.06 8l2.72 2.72a.75.75 0 1 1-1.06 1.06L8 9.06l-2.72 2.72a.75.75 0 0 1-1.06-1.06L6.94 8 4.22 5.28a.75.75 0 0 1 0-1.06Z"
-        fill="currentColor"
-        fillRule="evenodd"
-        clipRule="evenodd"
+        d="M6.288 13.712L13.712 6.288M6.288 6.288L13.712 13.712"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
       />
     </svg>
   );
 }
 
-export function BlogImageLightbox({ image, onClose }: BlogImageLightboxProps) {
+export function BlogImageLightbox({ image, closeVisible, onClose }: BlogImageLightboxProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
   const [viewport, setViewport] = useState(() => ({
@@ -169,7 +181,8 @@ export function BlogImageLightbox({ image, onClose }: BlogImageLightboxProps) {
         ref={closeButtonRef}
         type="button"
         aria-label="Close image"
-        className="absolute top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] z-[2] flex size-11 cursor-pointer items-center justify-center rounded-full bg-background-inverse text-content-inverse transition-opacity outline-none hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-inverse"
+        data-visible={closeVisible ? "true" : "false"}
+        className="blog-lightbox-close absolute top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] z-[2] flex size-11 cursor-pointer items-center justify-center rounded-full bg-background-secondary text-content-secondary outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-content-secondary"
         onClick={(event) => {
           event.stopPropagation();
           onClose();
