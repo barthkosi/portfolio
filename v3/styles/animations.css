@@ -18,6 +18,10 @@
       (HomeClient copy, quick links, and chrome via transition-home-fade)
    8. Avatar intro shimmer loop   --duration-loop (1500ms), --ease-fast
       (AvatarIntro SVG shimmer via .avatar-intro-shimmer)
+   9. Blog image lightbox         --duration-medium (400ms), --ease-fast
+      (shared element expand/collapse via the View Transition API;
+       the image group morphs geometry only — no cross-fade — so its
+       colors stay constant over the scrim)
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
@@ -31,6 +35,10 @@
   --duration-loop: 1500ms;
 
   --delay-short: 80ms;
+
+  /* Matches the showcase media frame so expanded images stay bounded. */
+  --lightbox-image-max-width: 1600px;
+  --lightbox-viewport-gutter: 32px;
 }
 
 /* --------------------------------------------------------------------------
@@ -131,5 +139,133 @@
   .avatar-intro-svg,
   .avatar-intro-shimmer {
     animation: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   5. Blog image lightbox
+   The transition names must match blog-image and blog-image-close in
+   BlogImageLightbox.tsx, and blog-image-backdrop below.
+   -------------------------------------------------------------------------- */
+.blog-lightbox-backdrop {
+  view-transition-name: blog-image-backdrop;
+}
+
+.blog-lightbox-image {
+  view-transition-name: blog-image;
+}
+
+/*
+  The close control is its own group so the root snapshot and the fading
+  scrim cannot tint it. The group stays invisible; the live button fades in
+  only after the morph finishes (see data-visible in BlogImageLightbox).
+*/
+.blog-lightbox-close {
+  view-transition-name: blog-image-close;
+  opacity: 0;
+}
+
+.blog-lightbox-close[data-visible="true"] {
+  opacity: 1;
+  transition: opacity var(--duration-fast) var(--ease-fast);
+}
+
+.blog-lightbox-close[data-visible="true"]:hover {
+  opacity: 0.8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blog-lightbox-close[data-visible="true"] {
+    transition: none;
+  }
+}
+
+::view-transition-group(root) {
+  animation: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  opacity: 0;
+}
+
+/* The scrim fades in behind the image. The image group only morphs its box. */
+::view-transition-group(blog-image-backdrop) {
+  z-index: 1;
+  animation-duration: var(--duration-medium);
+  animation-timing-function: var(--ease-fast);
+}
+
+::view-transition-group(blog-image) {
+  z-index: 2;
+  animation-duration: var(--duration-medium);
+  animation-timing-function: var(--ease-fast);
+}
+
+::view-transition-group(blog-image-close) {
+  z-index: 3;
+  animation: none;
+  opacity: 0;
+}
+
+::view-transition-old(blog-image-close),
+::view-transition-new(blog-image-close) {
+  animation: none;
+  opacity: 0;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(blog-image-backdrop),
+::view-transition-new(blog-image-backdrop) {
+  animation-duration: var(--duration-medium);
+  animation-timing-function: var(--ease-fast);
+  mix-blend-mode: normal;
+}
+
+/*
+  The default old/new cross-fade holds both snapshots at partial opacity.
+  With mix-blend-mode: normal that composite sits over the dark scrim and the
+  image looks dimmer mid-transition. Keep a single full-opacity snapshot and
+  let the group animation move it.
+*/
+::view-transition-image-pair(blog-image) {
+  isolation: auto;
+}
+
+::view-transition-old(blog-image),
+::view-transition-new(blog-image) {
+  animation: none;
+  mix-blend-mode: normal;
+  height: 100%;
+  width: 100%;
+  overflow: clip;
+  object-fit: cover;
+  border-radius: 16px;
+}
+
+::view-transition-old(blog-image) {
+  opacity: 0;
+}
+
+::view-transition-new(blog-image) {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(blog-image),
+  ::view-transition-group(blog-image-backdrop),
+  ::view-transition-group(blog-image-close),
+  ::view-transition-old(blog-image),
+  ::view-transition-new(blog-image),
+  ::view-transition-old(blog-image-backdrop),
+  ::view-transition-new(blog-image-backdrop),
+  ::view-transition-old(blog-image-close),
+  ::view-transition-new(blog-image-close) {
+    animation-duration: 0s;
   }
 }

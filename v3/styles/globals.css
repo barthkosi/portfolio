@@ -40,6 +40,10 @@
   -webkit-overflow-scrolling: touch;
 }
 
+.app-scroll[data-scroll-locked="true"] {
+  overflow: hidden;
+}
+
 .nav-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: var(--background-tertiary) transparent;
