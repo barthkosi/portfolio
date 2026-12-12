@@ -164,6 +164,13 @@ export default function RootLayout({
             {children}
           </div>
         </PageTransitionProvider>
+        {process.env.NODE_ENV === "production" && (
+          <script
+            defer
+            src="https://static.cloudflareinsights.com/beacon.min.js"
+            data-cf-beacon='{"token": "56d6afaf346847f1b1f03681e9ebb925"}'
+          />
+        )}
       </body>
     </html>
   );
