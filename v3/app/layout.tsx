@@ -150,7 +150,7 @@ export default function RootLayout({
       lang="en"
       className={`bg-background-primary ${headingFont.variable} ${bodyFont.variable}`}
     >
-      <body className="antialiased">
+      <body className="bg-background-primary antialiased">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{

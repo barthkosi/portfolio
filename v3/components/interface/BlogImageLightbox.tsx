@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
+import { lockDocumentScroll } from "@/lib/scroll-lock";
 
 /** Keep in sync with view-transition-name in styles/animations.css. */
 export const BLOG_IMAGE_TRANSITION_NAME = "blog-image";
@@ -126,8 +127,8 @@ export function BlogImageLightbox({ image, closeVisible, onClose }: BlogImageLig
 
   useLayoutEffect(() => {
     const scroller = document.getElementById("app-scroll");
+    const unlockScroll = lockDocumentScroll();
     if (scroller) {
-      scroller.dataset.scrollLocked = "true";
       scroller.setAttribute("inert", "");
     }
 
@@ -155,8 +156,8 @@ export function BlogImageLightbox({ image, closeVisible, onClose }: BlogImageLig
     return () => {
       document.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("resize", onResize);
+      unlockScroll();
       if (scroller) {
-        delete scroller.dataset.scrollLocked;
         scroller.removeAttribute("inert");
       }
     };
@@ -182,7 +183,7 @@ export function BlogImageLightbox({ image, closeVisible, onClose }: BlogImageLig
         type="button"
         aria-label="Close image"
         data-visible={closeVisible ? "true" : "false"}
-        className="blog-lightbox-close absolute top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] z-[2] flex size-11 cursor-pointer items-center justify-center rounded-full bg-background-secondary text-content-secondary outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-content-secondary"
+        className="blog-lightbox-close absolute top-[max(1rem,var(--safe-area-top))] right-[max(1rem,var(--safe-area-right))] z-[2] flex size-11 cursor-pointer items-center justify-center rounded-full bg-background-secondary text-content-secondary outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-content-secondary"
         onClick={(event) => {
           event.stopPropagation();
           onClose();

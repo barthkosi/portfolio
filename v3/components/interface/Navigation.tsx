@@ -23,6 +23,7 @@ import {
 } from "@/lib/content-types";
 import { type MediaItem } from "@/lib/media";
 import { NAV_TABS, type NavTab, tabToPath } from "@/lib/navigation";
+import { lockDocumentScroll } from "@/lib/scroll-lock";
 import { SOCIAL_LINKS } from "@/lib/site";
 
 export type { NavTab };
@@ -891,58 +892,22 @@ export function Navigation({
   });
 
   useEffect(() => {
-    const scrollTarget = document.getElementById("app-scroll");
-    const getScrollY = () => (scrollTarget ? scrollTarget.scrollTop : window.scrollY);
-    lastScrollY.current = getScrollY();
+    lastScrollY.current = window.scrollY;
 
     const handleScroll = () => {
-      onAppScroll(getScrollY());
+      onAppScroll(window.scrollY);
     };
 
-    const listenerTarget: EventTarget = scrollTarget ?? window;
-    listenerTarget.addEventListener("scroll", handleScroll, { passive: true });
-    return () => listenerTarget.removeEventListener("scroll", handleScroll);
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
   useEffect(() => {
     if (!isOpen) return;
-
-    const scrollTarget = document.getElementById("app-scroll");
-    if (!scrollTarget) {
-      const prevOverflow = document.documentElement.style.overflow;
-      document.documentElement.style.overflow = "hidden";
-      return () => {
-        document.documentElement.style.overflow = prevOverflow;
-      };
-    }
-
-    const prevOverflowY = scrollTarget.style.overflowY;
-    const prevPaddingRight = scrollTarget.style.paddingRight;
-    const savedScrollTop = scrollTarget.scrollTop;
-    const gutterBefore = scrollTarget.offsetWidth - scrollTarget.clientWidth;
-
-    scrollTarget.style.overflowY = "hidden";
-
-    const gutterAfter = scrollTarget.offsetWidth - scrollTarget.clientWidth;
-    const gutterDiff = gutterBefore - gutterAfter;
-    if (gutterDiff > 0) {
-      const computedPaddingRight =
-        Number.parseFloat(getComputedStyle(scrollTarget).paddingRight) || 0;
-      scrollTarget.style.paddingRight = `${computedPaddingRight + gutterDiff}px`;
-    }
-
-    if (scrollTarget.scrollTop !== savedScrollTop) {
-      scrollTarget.scrollTop = savedScrollTop;
-    }
-
+    const unlockScroll = lockDocumentScroll();
     return () => {
-      const currentScrollTop = scrollTarget.scrollTop;
-      scrollTarget.style.overflowY = prevOverflowY;
-      scrollTarget.style.paddingRight = prevPaddingRight;
-      if (scrollTarget.scrollTop !== currentScrollTop) {
-        scrollTarget.scrollTop = currentScrollTop;
-      }
-      lastScrollY.current = scrollTarget.scrollTop;
+      unlockScroll();
+      lastScrollY.current = window.scrollY;
     };
   }, [isOpen]);
 
@@ -1058,7 +1023,7 @@ export function Navigation({
   };
 
   const shellSizeClass = isOpen
-    ? "left-4 right-4 h-[calc(100dvh-32px-env(safe-area-inset-bottom,0px))] md:left-1/2 md:right-auto md:h-[80dvh] md:w-[calc(100vw-64px)] md:-translate-x-1/2 lg:w-[800px]"
+    ? "left-4 right-4 h-[calc(100dvh-32px-var(--safe-area-top)-var(--safe-area-bottom))] md:left-1/2 md:right-auto md:h-[80dvh] md:w-[calc(100vw-64px)] md:-translate-x-1/2 lg:w-[800px]"
     : isSmall
       ? "left-4 right-4 h-[52px] md:left-1/2 md:right-auto md:w-[360px] md:-translate-x-1/2"
       : "left-4 right-4 h-[52px] md:left-1/2 md:right-auto md:w-[calc(100vw-64px)] md:-translate-x-1/2 lg:w-[800px]";
@@ -1071,7 +1036,7 @@ export function Navigation({
     <>
       <div
         ref={controlsRef}
-        className={`pointer-events-none fixed top-4 z-[51] flex flex-col items-end overflow-clip rounded-[12px] p-2 mix-blend-difference transition-nav-shell ${shellSizeClass}`}
+        className={`pointer-events-none fixed top-[calc(1rem+var(--safe-area-top))] z-[51] flex flex-col items-end overflow-clip rounded-[12px] p-2 mix-blend-difference transition-nav-shell ${shellSizeClass}`}
       >
         <button
           type="button"
@@ -1117,7 +1082,7 @@ export function Navigation({
 
       <header
         ref={navRef}
-        className={`fixed top-4 z-50 flex flex-col items-end gap-[44px] overflow-clip rounded-[12px] p-2 transition-nav-shell ${shellSizeClass} ${shellSurfaceClass}`}
+        className={`fixed top-[calc(1rem+var(--safe-area-top))] z-50 flex flex-col items-end gap-[44px] overflow-clip rounded-[12px] p-2 transition-nav-shell ${shellSizeClass} ${shellSurfaceClass}`}
       >
         <div aria-hidden="true" className="h-9 w-9 shrink-0" />
 
@@ -1166,6 +1131,7 @@ export function Navigation({
                   key={activeTab}
                   ref={scrollContainerRef}
                   onScroll={(e) => setHasScrolledContent(e.currentTarget.scrollTop > 0)}
+                  data-allow-scroll=""
                   className="nav-scrollbar h-full w-full touch-pan-y overflow-y-auto overscroll-y-contain pb-2"
                 >
                   <TabContent

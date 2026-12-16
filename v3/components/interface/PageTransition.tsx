@@ -833,6 +833,7 @@ function drawScreenMask(
 }
 
 function captureFrozenPage(appScroll: HTMLElement): HTMLElement {
+  const documentScroll = { top: window.scrollY, left: window.scrollX };
   const sourceElements = [
     appScroll,
     ...Array.from(appScroll.querySelectorAll("*")),
@@ -931,11 +932,22 @@ function captureFrozenPage(appScroll: HTMLElement): HTMLElement {
   ).__restoreScroll = () => {
     for (const [index, offset] of scrollOffsets) {
       const target = clonedElements[index];
-      if (target) {
+      if (target && target !== clone) {
         target.scrollTop = offset.top;
         target.scrollLeft = offset.left;
       }
     }
+
+    // The live page scrolls on the document. Size the frozen copy like the
+    // old viewport scroller and replay that offset so the heat-wave mask
+    // samples the same slice, while fixed chrome stays pinned to the cover.
+    const host = clone.parentElement;
+    const viewportHeight = host?.clientHeight || window.innerHeight;
+    clone.style.height = `${viewportHeight}px`;
+    clone.style.overflow = "hidden";
+    void clone.offsetHeight;
+    clone.scrollTop = documentScroll.top;
+    clone.scrollLeft = documentScroll.left;
   };
 
   return clone;
@@ -1447,7 +1459,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
       cleanupTransition();
       return;
     }
-    appScroll.scrollTop = 0;
+    window.scrollTo(0, 0);
 
     waitForPageAssets(appScroll)
       .catch(() => {})
