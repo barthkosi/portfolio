@@ -181,15 +181,14 @@ uniform float maskY;
 uniform float maskFeather;
 uniform vec3 background;
 uniform vec3 core;
-
-const vec3 CYAN = vec3(0.0, 0.69, 0.94);
-const vec3 YELLOW = vec3(1.0, 0.93, 0.0);
-const vec3 GREEN = vec3(0.0, 0.62, 0.33);
+uniform vec3 heatLow;
+uniform vec3 heatMid;
+uniform vec3 heatHigh;
 
 vec3 heatRamp(float h) {
-  vec3 color = mix(background, CYAN, smoothstep(0.01, 0.14, h));
-  color = mix(color, YELLOW, smoothstep(0.14, 0.34, h));
-  color = mix(color, GREEN, smoothstep(0.34, 0.56, h));
+  vec3 color = mix(background, heatLow, smoothstep(0.01, 0.14, h));
+  color = mix(color, heatMid, smoothstep(0.14, 0.34, h));
+  color = mix(color, heatHigh, smoothstep(0.34, 0.56, h));
   return mix(color, core, smoothstep(0.56, 0.85, h));
 }
 
@@ -340,12 +339,12 @@ function toRgb(color: string): [number, number, number] {
   return [r / 255, g / 255, b / 255];
 }
 
-function isLightHomeRoute() {
-  return window.location.pathname === "/";
+function isLightSurface(path = window.location.pathname) {
+  return path === "/" || path === "/work";
 }
 
 function getBackgroundRgb(): [number, number, number] {
-  if (isLightHomeRoute()) return toRgb("#F5F5F5");
+  if (isLightSurface()) return toRgb("#F5F5F5");
   const value = getComputedStyle(document.documentElement)
     .getPropertyValue("--background-primary")
     .trim();
@@ -1166,7 +1165,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
   const [isPending, startTransition] = useTransition();
   const [phaseState, setPhaseState] = useState<TransitionPhase>("loading");
   const [initialCoverActive, setInitialCoverActive] = useState(true);
-  const lightHomeCover = pathname === "/";
+  const lightHomeCover = pathname === "/" || pathname === "/work";
 
   const snapshotHostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1174,6 +1173,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
   const phaseRef = useRef<TransitionPhase>("loading");
   const transitionKindRef = useRef<"navigation" | "initial" | null>("initial");
   const shouldPlayInitialRevealRef = useRef(true);
+  const lightHeatRef = useRef(false);
   const startPathnameRef = useRef(pathname);
   const sawPendingRef = useRef(false);
   const preparingSweepRef = useRef(false);
@@ -1194,6 +1194,10 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
       host.style.pointerEvents = "";
       setElementMask(host, "");
       host.replaceChildren();
+    }
+    const canvas = canvasRef.current;
+    if (canvas) {
+      canvas.style.backgroundColor = "transparent";
     }
     setInitialCoverActive(false);
   }, []);
@@ -1261,7 +1265,8 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
       engine.fieldHeight = Math.max(1, Math.round(height * fieldScale));
       engine.trailWidth = Math.max(1, Math.round(width * TRAIL_SCALE));
       engine.trailHeight = Math.max(1, Math.round(height * TRAIL_SCALE));
-      engine.background = getBackgroundRgb();
+      const lightSurface = lightHeatRef.current || isLightSurface();
+      engine.background = lightSurface ? toRgb("#F5F5F5") : getBackgroundRgb();
 
       canvas.width = engine.pixelWidth;
       canvas.height = engine.pixelHeight;
@@ -1413,10 +1418,17 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         gl.uniform1f(compositeUniform("maskY"), currentMaskGlY);
         gl.uniform1f(compositeUniform("maskFeather"), maskFeather);
         gl.uniform3f(compositeUniform("background"), ...engine.background);
-        const core = isLightHomeRoute()
-          ? ([245 / 255, 245 / 255, 245 / 255] as const)
-          : ([0, 0, 0] as const);
-        gl.uniform3f(compositeUniform("core"), ...core);
+        if (lightSurface) {
+          gl.uniform3f(compositeUniform("heatLow"), 0.86, 0.95, 0.98);
+          gl.uniform3f(compositeUniform("heatMid"), 1, 0.97, 0.86);
+          gl.uniform3f(compositeUniform("heatHigh"), 245 / 255, 245 / 255, 245 / 255);
+          gl.uniform3f(compositeUniform("core"), 245 / 255, 245 / 255, 245 / 255);
+        } else {
+          gl.uniform3f(compositeUniform("heatLow"), 0, 0.69, 0.94);
+          gl.uniform3f(compositeUniform("heatMid"), 1, 0.93, 0);
+          gl.uniform3f(compositeUniform("heatHigh"), 0, 0.62, 0.33);
+          gl.uniform3f(compositeUniform("core"), 0, 0, 0);
+        }
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
         if (now - lastActive < IDLE_MS) {
@@ -1483,8 +1495,9 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
     transitionKindRef.current = "initial";
     const runId = runIdRef.current;
 
+    lightHeatRef.current = isLightSurface();
     host.style.display = "block";
-    host.style.backgroundColor = isLightHomeRoute()
+    host.style.backgroundColor = lightHeatRef.current
       ? "#F5F5F5"
       : "var(--background-primary)";
     setElementMask(host, "");
@@ -1705,8 +1718,12 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
       const frozen = captureFrozenPage(appScroll) as HTMLElement & {
         __restoreScroll?: () => void;
       };
+      lightHeatRef.current =
+        isLightSurface() || isLightSurface(normalizePath(href));
       host.style.display = "block";
-      host.style.backgroundColor = "var(--background-primary)";
+      host.style.backgroundColor = lightHeatRef.current
+        ? "#F5F5F5"
+        : "var(--background-primary)";
       host.style.pointerEvents = "";
       setElementMask(host, "");
       host.replaceChildren(frozen);
@@ -1753,13 +1770,18 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             ? `${lightHomeCover ? "bg-[#F5F5F5]" : "bg-background-primary"} motion-reduce:hidden `
             : ""
         }${isLoading ? "pointer-events-auto" : "pointer-events-none"}`}
+        style={
+          lightHomeCover && initialCoverActive
+            ? { backgroundColor: "#F5F5F5" }
+            : undefined
+        }
       />
       <canvas
         id="page-transition-canvas"
         ref={canvasRef}
         aria-hidden="true"
         suppressHydrationWarning
-        className="pointer-events-none fixed inset-0 z-[100] block size-full"
+        className="pointer-events-none fixed inset-0 z-[100] block size-full bg-transparent"
       />
     </PageTransitionContext.Provider>
   );

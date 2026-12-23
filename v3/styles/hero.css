@@ -5,6 +5,15 @@ html:has(.hero-prototype) body {
   --background-primary: #f5f5f5;
   background-color: #f5f5f5;
   color: #111111;
+  color-scheme: light;
+}
+
+html:has(.hero-prototype) #page-transition-cover {
+  background-color: #f5f5f5;
+}
+
+html:has(.hero-prototype) #page-transition-canvas {
+  background-color: transparent;
 }
 
 html:has(.hero-prototype) .app-scroll {

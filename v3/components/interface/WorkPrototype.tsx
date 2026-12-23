@@ -41,14 +41,8 @@ export function WorkPrototype({ projects }: { projects: WorkProject[] }) {
             >
               <div className="work-project__copy">
                 <h2>{project.title}</h2>
-                {project.description ? <p>{project.description}</p> : null}
               </div>
-              <WorkShotStrip
-                shots={project.shots}
-                href={project.href}
-                external={project.external}
-                priority={index === 0}
-              />
+              <WorkShotStrip shots={project.shots} priority={index === 0} />
             </section>
           ))}
         </div>

@@ -152,6 +152,12 @@ export default function RootLayout({
     >
       <body className="antialiased">
         <script
+          dangerouslySetInnerHTML={{
+            __html:
+              'try{if(location.pathname==="/"){var r=document.documentElement;r.style.backgroundColor="#F5F5F5";r.style.colorScheme="light";}}catch(e){}',
+          }}
+        />
+        <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
             __html: JSON.stringify(personJsonLd).replace(/</g, "\\u003c"),
