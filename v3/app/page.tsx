@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import { HomeClient } from "@/components/interface/HomeClient";
+import type { Metadata, Viewport } from "next";
+import { HeroPrototype } from "@/components/interface/HeroPrototype";
 
 export const metadata: Metadata = {
   alternates: {
@@ -7,6 +7,10 @@ export const metadata: Metadata = {
   },
 };
 
+export const viewport: Viewport = {
+  themeColor: "#F5F5F5",
+};
+
 export default function Home() {
-  return <HomeClient />;
+  return <HeroPrototype />;
 }
