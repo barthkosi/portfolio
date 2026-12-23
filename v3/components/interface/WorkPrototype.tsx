@@ -1,6 +1,6 @@
 import { TransitionLink } from "@/components/interface/PageTransition";
+import { WorkGallery } from "@/components/interface/WorkGallery";
 import { WorkIndexRail } from "@/components/interface/WorkIndexRail";
-import { WorkShotStrip } from "@/components/interface/WorkShotStrip";
 import type { WorkProject } from "@/lib/work-projects";
 
 export function WorkPrototype({ projects }: { projects: WorkProject[] }) {
@@ -32,21 +32,7 @@ export function WorkPrototype({ projects }: { projects: WorkProject[] }) {
       </header>
 
       <div className="work-prototype__layout">
-        <div className="work-prototype__list">
-          {projects.map((project, index) => (
-            <section
-              key={project.id}
-              id={`work-${project.slug}`}
-              className="work-project"
-            >
-              <div className="work-project__copy">
-                <h2>{project.title}</h2>
-              </div>
-              <WorkShotStrip shots={project.shots} priority={index === 0} />
-            </section>
-          ))}
-        </div>
-
+        <WorkGallery projects={projects} />
         <WorkIndexRail
           items={projects.map((project) => ({
             slug: project.slug,

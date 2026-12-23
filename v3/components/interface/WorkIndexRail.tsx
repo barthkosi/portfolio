@@ -14,6 +14,7 @@ export function WorkIndexRail({ items }: WorkIndexRailProps) {
       .map((item) => document.getElementById(`work-${item.slug}`))
       .filter((node): node is HTMLElement => Boolean(node));
     if (sections.length === 0) return;
+    const root = document.getElementById("app-scroll");
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -23,7 +24,11 @@ export function WorkIndexRail({ items }: WorkIndexRailProps) {
         const slug = visible?.target.id.replace(/^work-/, "");
         if (slug) setActive(slug);
       },
-      { rootMargin: "-20% 0px -55% 0px", threshold: [0.15, 0.4, 0.7] },
+      {
+        root,
+        rootMargin: "-20% 0px -55% 0px",
+        threshold: [0.15, 0.4, 0.7],
+      },
     );
 
     sections.forEach((section) => observer.observe(section));
@@ -38,6 +43,17 @@ export function WorkIndexRail({ items }: WorkIndexRailProps) {
             <a
               href={`#work-${item.slug}`}
               aria-current={active === item.slug ? "location" : undefined}
+              onClick={(event) => {
+                const section = document.getElementById(`work-${item.slug}`);
+                const scroller = document.getElementById("app-scroll");
+                if (!section || !scroller) return;
+                event.preventDefault();
+                const top =
+                  section.getBoundingClientRect().top -
+                  scroller.getBoundingClientRect().top +
+                  scroller.scrollTop;
+                scroller.scrollTo({ top, behavior: "smooth" });
+              }}
             >
               <span>{item.title}</span>
               <span className="work-index__count">{item.count}</span>
