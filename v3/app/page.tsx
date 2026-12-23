@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { preload } from "react-dom";
 import { HeroPrototype } from "@/components/interface/HeroPrototype";
 
 export const metadata: Metadata = {
@@ -12,5 +13,12 @@ export const viewport: Viewport = {
 };
 
 export default function Home() {
-  return <HeroPrototype />;
+  preload("/pt-init.js?v=3", { as: "script", fetchPriority: "high" });
+
+  return (
+    <>
+      <HeroPrototype />
+      <script src="/pt-init.js?v=3" async fetchPriority="high" />
+    </>
+  );
 }

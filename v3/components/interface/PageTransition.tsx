@@ -371,10 +371,6 @@ function normalizePath(href: string): string {
   }
 }
 
-function isHomePath(pathname: string | null): boolean {
-  return !pathname || pathname === "/";
-}
-
 function isModifiedEvent(event: MouseEvent<HTMLAnchorElement>): boolean {
   return (
     event.metaKey ||
@@ -1163,23 +1159,15 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [isPending, startTransition] = useTransition();
-  const [phaseState, setPhaseState] = useState<TransitionPhase>(() =>
-    isHomePath(pathname) ? "idle" : "loading",
-  );
-  const [initialCoverActive, setInitialCoverActive] = useState(
-    () => !isHomePath(pathname),
-  );
+  const [phaseState, setPhaseState] = useState<TransitionPhase>("loading");
+  const [initialCoverActive, setInitialCoverActive] = useState(true);
 
   const snapshotHostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<GlEngine | null>(null);
-  const phaseRef = useRef<TransitionPhase>(
-    isHomePath(pathname) ? "idle" : "loading",
-  );
-  const transitionKindRef = useRef<"navigation" | "initial" | null>(
-    isHomePath(pathname) ? null : "initial",
-  );
-  const shouldPlayInitialRevealRef = useRef(!isHomePath(pathname));
+  const phaseRef = useRef<TransitionPhase>("loading");
+  const transitionKindRef = useRef<"navigation" | "initial" | null>("initial");
+  const shouldPlayInitialRevealRef = useRef(true);
   const startPathnameRef = useRef(pathname);
   const sawPendingRef = useRef(false);
   const preparingSweepRef = useRef(false);

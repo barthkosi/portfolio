@@ -2,7 +2,7 @@
   const init = () => {
     if (window.__ptBootstrap || window.__ptProviderClaimedInitial) return;
     const p = location.pathname;
-    if (!p || p === "/") return;
+    if (!p) return;
     const host = document.getElementById("page-transition-cover");
     const canvas = document.getElementById("page-transition-canvas");
     const app = document.getElementById("app-scroll");

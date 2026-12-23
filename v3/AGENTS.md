@@ -6,7 +6,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 ## Page Transitions (Keep in Sync)
 
-Direct loads of blog post routes (`/[tab]/[slug]`) run a lightweight pre-hydration WebGL reveal in `public/pt-init.js` so the heat-wave sweep starts before React/Next.js hydrates, while `components/interface/PageTransition.tsx` handles client-side transitions and non-blog direct loads.
+Direct loads of `/` and blog post routes (`/[tab]/[slug]`) run a lightweight pre-hydration WebGL reveal in `public/pt-init.js` so the heat-wave sweep starts before React/Next.js hydrates, while `components/interface/PageTransition.tsx` handles client-side transitions and other direct loads.
 
 Whenever you change the heat-wave transition's visuals, timing, or mask behavior, update **both** files together:
 
@@ -20,4 +20,4 @@ Specifically keep these in sync across both files:
 - DOM mask rasterization (`drawScreenMask` / `drawMask`), including fixed opaque `<header>` occlusion clipping and cross-origin media fallback rendering
 - Initial-load font wait timeout (`4000ms`) and the `window.__ptBootstrap` / `window.__ptProviderClaimedInitial` handoff contract
 
-Whenever you modify `public/pt-init.js`, also bump its cache-busting query string (`/pt-init.js?v=...`) in both the `preload(...)` call and the `<script>` tag inside `components/interface/BlogPostRenderer.tsx`.
+Whenever you modify `public/pt-init.js`, also bump its cache-busting query string (`/pt-init.js?v=...`) in both the `preload(...)` call and the `<script>` tag inside `components/interface/BlogPostRenderer.tsx` and `app/page.tsx`.
