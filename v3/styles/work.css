@@ -108,14 +108,27 @@ html:has(.work-prototype) .app-scroll {
 }
 
 .work-cylinder-stage {
-  perspective: 1000px;
-  perspective-origin: 50% 50%;
+  position: relative;
 }
 
-.work-cylinder {
-  transform: rotateX(0deg);
-  transform-origin: center center;
-  transform-style: preserve-3d;
+.work-cylinder-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.work-cylinder-stage[data-webgl="ready"] .work-shot {
+  border-color: transparent;
+  background: transparent;
+}
+
+.work-cylinder-stage[data-webgl="ready"] .work-shot img,
+.work-cylinder-stage[data-webgl="ready"] .work-shot video {
+  opacity: 0;
 }
 
 .work-strip,
@@ -166,9 +179,6 @@ html:has(.work-prototype) .app-scroll {
   border: 1px solid var(--work-line);
   border-radius: 22px;
   background: #ffffff;
-  transform: rotateY(0deg) scale(1);
-  transform-origin: center center;
-  transform-style: preserve-3d;
   transition: none;
 }
 
@@ -265,12 +275,7 @@ html:has(.work-prototype) .app-scroll {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .work-cylinder,
-  .work-shot {
-    transform: none;
-  }
-
-  .work-cylinder-stage {
-    perspective: none;
+  .work-cylinder-canvas {
+    display: none;
   }
 }
