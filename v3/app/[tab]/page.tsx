@@ -5,6 +5,7 @@ import { pathToTab, tabToPath } from "@/lib/navigation";
 
 export function generateStaticParams() {
   return [
+    { tab: "work" },
     { tab: "explorations" },
     { tab: "writing" },
     { tab: "illustrations" },

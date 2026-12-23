@@ -2,8 +2,6 @@
 @import "./color.css";
 @import "./typography.css";
 @import "./animations.css";
-@import "./hero.css";
-@import "./work.css";
 
 @layer base {
   *,
