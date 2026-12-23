@@ -1418,15 +1418,12 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         gl.uniform1f(compositeUniform("maskY"), currentMaskGlY);
         gl.uniform1f(compositeUniform("maskFeather"), maskFeather);
         gl.uniform3f(compositeUniform("background"), ...engine.background);
+        gl.uniform3f(compositeUniform("heatLow"), 0, 0.69, 0.94);
+        gl.uniform3f(compositeUniform("heatMid"), 1, 0.93, 0);
+        gl.uniform3f(compositeUniform("heatHigh"), 0, 0.62, 0.33);
         if (lightSurface) {
-          gl.uniform3f(compositeUniform("heatLow"), 0.86, 0.95, 0.98);
-          gl.uniform3f(compositeUniform("heatMid"), 1, 0.97, 0.86);
-          gl.uniform3f(compositeUniform("heatHigh"), 245 / 255, 245 / 255, 245 / 255);
           gl.uniform3f(compositeUniform("core"), 245 / 255, 245 / 255, 245 / 255);
         } else {
-          gl.uniform3f(compositeUniform("heatLow"), 0, 0.69, 0.94);
-          gl.uniform3f(compositeUniform("heatMid"), 1, 0.93, 0);
-          gl.uniform3f(compositeUniform("heatHigh"), 0, 0.62, 0.33);
           gl.uniform3f(compositeUniform("core"), 0, 0, 0);
         }
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

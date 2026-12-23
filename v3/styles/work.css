@@ -122,8 +122,6 @@ html:has(.work-prototype) .app-scroll {
   overscroll-behavior-x: contain;
   scroll-behavior: auto;
   scroll-snap-type: none;
-  perspective: 1100px;
-  perspective-origin: 42% 50%;
 }
 
 .work-strip:active {
@@ -138,7 +136,7 @@ html:has(.work-prototype) .app-scroll {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 20px;
   width: max-content;
   padding: 0 var(--work-gutter-end) 0 var(--work-gutter);
 }
@@ -157,8 +155,9 @@ html:has(.work-prototype) .app-scroll {
   border: 1px solid var(--work-line);
   border-radius: 22px;
   background: #ffffff;
-  transform: translate3d(0, 0, 0) rotateY(0deg) skewX(0deg);
+  transform: perspective(1000px) rotateY(0deg) scale(1);
   transform-origin: center center;
+  transform-style: preserve-3d;
   transition: none;
 }
 
@@ -255,10 +254,6 @@ html:has(.work-prototype) .app-scroll {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .work-strip {
-    perspective: none;
-  }
-
   .work-shot {
     transform: none;
   }

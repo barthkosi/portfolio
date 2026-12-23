@@ -11,8 +11,10 @@ import type { WorkShot } from "@/lib/work-projects";
 const SHOT_WIDTHS = [640, 960, 1280, 1600] as const;
 const SHOT_SIZES =
   "(min-width: 1100px) 520px, (min-width: 768px) 52vw, 78vw";
-const MAX_THETA = 0.72;
-const MAX_VELOCITY = 1.6;
+const MAX_ROTATE = 32;
+const MAX_LEAN = 12;
+const MAX_VELOCITY = 1.8;
+const EDGE_SCALE = 0.9;
 
 type WorkShotStripProps = {
   shots: WorkShot[];
@@ -46,7 +48,6 @@ export function WorkShotStrip({ shots, priority = false }: WorkShotStripProps) {
     let frame = 0;
     let visible = true;
     let stripWidth = 0;
-    let radius = 280;
     let cards: CachedCard[] = [];
     let lastScroll = strip.scrollLeft;
     let lastTime = 0;
@@ -60,7 +61,6 @@ export function WorkShotStrip({ shots, priority = false }: WorkShotStripProps) {
 
     const measure = () => {
       stripWidth = strip.clientWidth;
-      radius = Math.max(stripWidth * 0.92, 280);
       const slots = strip.querySelectorAll<HTMLElement>(".work-shot-slot");
       cards = [];
       slots.forEach((slot) => {
@@ -95,22 +95,19 @@ export function WorkShotStrip({ shots, priority = false }: WorkShotStripProps) {
         velocity = 0;
       }
 
-      const bend = clamp(velocity / MAX_VELOCITY, -1, 1);
-      const curve = 1 + Math.abs(bend) * 0.32;
-      const viewCenter = scrollLeft + stripWidth * 0.42;
-      const span = Math.max(stripWidth, 1);
+      const lean = clamp(velocity / MAX_VELOCITY, -1, 1) * MAX_LEAN;
+      const viewCenter = scrollLeft + stripWidth / 2;
+      const half = Math.max(stripWidth / 2, 1);
 
       for (const item of cards) {
         const offset = item.center - viewCenter;
-        const theta = clamp(
-          offset / (radius / curve),
-          -MAX_THETA * (1 + Math.abs(bend) * 0.18),
-          MAX_THETA * (1 + Math.abs(bend) * 0.18),
-        );
-        const rotate = (theta * 180) / Math.PI + bend * clamp(offset / span, -0.85, 0.85) * 14;
-        const shift = (radius / curve) * Math.sin(theta) - offset;
-        const skew = bend * clamp(offset / span, -1, 1) * 4.5;
-        item.card.style.transform = `translate3d(${shift.toFixed(2)}px, 0, 0) rotateY(${rotate.toFixed(3)}deg) skewX(${skew.toFixed(3)}deg)`;
+        const t = clamp(offset / half, -1, 1);
+        const curve = t * MAX_ROTATE;
+        const bend = lean * (0.35 + 0.65 * Math.abs(t));
+        const rotate = clamp(curve + bend, -46, 46);
+        const scale = 1 - (1 - EDGE_SCALE) * Math.abs(t);
+        item.card.style.zIndex = String(Math.round((1 - Math.abs(t)) * 20));
+        item.card.style.transform = `perspective(1000px) rotateY(${rotate.toFixed(3)}deg) scale(${scale.toFixed(4)})`;
       }
 
       if (velocity !== 0 || Math.abs(instant) > 0.004) {

@@ -829,15 +829,12 @@
       gl.uniform2f(cu("resolution"), w, h);
       gl.uniform1f(cu("time"), tm);
       gl.uniform3f(cu("background"), bg[0], bg[1], bg[2]);
+      gl.uniform3f(cu("heatLow"), 0, 0.69, 0.94);
+      gl.uniform3f(cu("heatMid"), 1, 0.93, 0);
+      gl.uniform3f(cu("heatHigh"), 0, 0.62, 0.33);
       if (lightHome) {
-        gl.uniform3f(cu("heatLow"), 0.86, 0.95, 0.98);
-        gl.uniform3f(cu("heatMid"), 1, 0.97, 0.86);
-        gl.uniform3f(cu("heatHigh"), 245 / 255, 245 / 255, 245 / 255);
         gl.uniform3f(cu("core"), 245 / 255, 245 / 255, 245 / 255);
       } else {
-        gl.uniform3f(cu("heatLow"), 0, 0.69, 0.94);
-        gl.uniform3f(cu("heatMid"), 1, 0.93, 0);
-        gl.uniform3f(cu("heatHigh"), 0, 0.62, 0.33);
         gl.uniform3f(cu("core"), 0, 0, 0);
       }
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
