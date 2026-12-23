@@ -107,6 +107,17 @@ html:has(.work-prototype) .app-scroll {
   letter-spacing: -0.01em;
 }
 
+.work-cylinder-stage {
+  perspective: 1000px;
+  perspective-origin: 50% 50%;
+}
+
+.work-cylinder {
+  transform: rotateX(0deg);
+  transform-origin: center center;
+  transform-style: preserve-3d;
+}
+
 .work-strip,
 .work-strip * {
   touch-action: pan-x pan-y;
@@ -115,7 +126,7 @@ html:has(.work-prototype) .app-scroll {
 .work-strip {
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 10px 0 18px;
+  padding: 18px 0 22px;
   cursor: grab;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
@@ -136,7 +147,7 @@ html:has(.work-prototype) .app-scroll {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 8px;
   width: max-content;
   padding: 0 var(--work-gutter-end) 0 var(--work-gutter);
 }
@@ -155,7 +166,7 @@ html:has(.work-prototype) .app-scroll {
   border: 1px solid var(--work-line);
   border-radius: 22px;
   background: #ffffff;
-  transform: perspective(1000px) rotateY(0deg) scale(1);
+  transform: rotateY(0deg) scale(1);
   transform-origin: center center;
   transform-style: preserve-3d;
   transition: none;
@@ -254,7 +265,12 @@ html:has(.work-prototype) .app-scroll {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .work-cylinder,
   .work-shot {
     transform: none;
+  }
+
+  .work-cylinder-stage {
+    perspective: none;
   }
 }

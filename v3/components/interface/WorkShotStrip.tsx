@@ -15,6 +15,9 @@ const MAX_ROTATE = 32;
 const MAX_LEAN = 12;
 const MAX_VELOCITY = 1.8;
 const EDGE_SCALE = 0.9;
+const MAX_PITCH = 14;
+const MAX_PITCH_VELOCITY = 10;
+const MAX_SCROLL_VELOCITY = 2.4;
 
 type WorkShotStripProps = {
   shots: WorkShot[];
@@ -31,6 +34,7 @@ function clamp(value: number, min: number, max: number) {
 }
 
 export function WorkShotStrip({ shots, priority = false }: WorkShotStripProps) {
+  const stageRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     pointerId: number;
@@ -39,28 +43,45 @@ export function WorkShotStrip({ shots, priority = false }: WorkShotStripProps) {
   } | null>(null);
 
   useEffect(() => {
+    const stage = stageRef.current;
     const strip = stripRef.current;
-    if (!strip) return;
+    if (!stage || !strip) return;
 
+    const scroller =
+      document.getElementById("app-scroll") ?? document.documentElement;
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
     let frame = 0;
     let visible = true;
     let stripWidth = 0;
+    let stripTop = 0;
+    let stripHeight = 0;
+    let viewportHeight = 0;
     let cards: CachedCard[] = [];
     let lastScroll = strip.scrollLeft;
+    let lastScrollTop = scroller.scrollTop;
     let lastTime = 0;
     let velocity = 0;
+    let scrollVelocity = 0;
 
     const clearTransforms = () => {
+      stage.style.transform = "";
       for (const item of cards) {
         item.card.style.transform = "";
       }
     };
 
     const measure = () => {
+      const pitched = stage.style.transform;
+      stage.style.transform = "none";
       stripWidth = strip.clientWidth;
+      const scrollerRect = scroller.getBoundingClientRect();
+      const stripRect = strip.getBoundingClientRect();
+      stripTop = stripRect.top - scrollerRect.top + scroller.scrollTop;
+      stripHeight = stripRect.height;
+      viewportHeight = scroller.clientHeight || window.innerHeight;
+      stage.style.transform = pitched;
       const slots = strip.querySelectorAll<HTMLElement>(".work-shot-slot");
       cards = [];
       slots.forEach((slot) => {
@@ -77,6 +98,7 @@ export function WorkShotStrip({ shots, priority = false }: WorkShotStripProps) {
       frame = 0;
       if (reduceMotion || !visible) {
         velocity = 0;
+        scrollVelocity = 0;
         lastTime = 0;
         clearTransforms();
         return;
@@ -89,10 +111,18 @@ export function WorkShotStrip({ shots, priority = false }: WorkShotStripProps) {
       const instant = (scrollLeft - lastScroll) / dt;
       lastScroll = scrollLeft;
 
+      const scrollTop = scroller.scrollTop;
+      const instantY = (scrollTop - lastScrollTop) / dt;
+      lastScrollTop = scrollTop;
+
       const follow = 1 - Math.exp(-dt / 80);
       velocity += (instant - velocity) * follow;
+      scrollVelocity += (instantY - scrollVelocity) * follow;
       if (Math.abs(velocity) < 0.004 && Math.abs(instant) < 0.004) {
         velocity = 0;
+      }
+      if (Math.abs(scrollVelocity) < 0.004 && Math.abs(instantY) < 0.004) {
+        scrollVelocity = 0;
       }
 
       const lean = clamp(velocity / MAX_VELOCITY, -1, 1) * MAX_LEAN;
@@ -107,10 +137,24 @@ export function WorkShotStrip({ shots, priority = false }: WorkShotStripProps) {
         const rotate = clamp(curve + bend, -46, 46);
         const scale = 1 - (1 - EDGE_SCALE) * Math.abs(t);
         item.card.style.zIndex = String(Math.round((1 - Math.abs(t)) * 20));
-        item.card.style.transform = `perspective(1000px) rotateY(${rotate.toFixed(3)}deg) scale(${scale.toFixed(4)})`;
+        item.card.style.transform = `rotateY(${rotate.toFixed(3)}deg) scale(${scale.toFixed(4)})`;
       }
 
-      if (velocity !== 0 || Math.abs(instant) > 0.004) {
+      const stripCenter = stripTop - scrollTop + stripHeight / 2;
+      const vertical =
+        (stripCenter - viewportHeight / 2) / Math.max(viewportHeight / 2, 1);
+      const positionPitch = -clamp(vertical, -1, 1) * MAX_PITCH;
+      const speedPitch =
+        clamp(scrollVelocity / MAX_SCROLL_VELOCITY, -1, 1) * MAX_PITCH_VELOCITY;
+      const pitch = clamp(positionPitch + speedPitch, -24, 24);
+      stage.style.transform = `rotateX(${pitch.toFixed(3)}deg)`;
+
+      if (
+        velocity !== 0 ||
+        scrollVelocity !== 0 ||
+        Math.abs(instant) > 0.004 ||
+        Math.abs(instantY) > 0.004
+      ) {
         frame = window.requestAnimationFrame(applyCylinder);
       } else {
         lastTime = 0;
@@ -131,8 +175,10 @@ export function WorkShotStrip({ shots, priority = false }: WorkShotStripProps) {
     applyCylinder(performance.now());
 
     strip.addEventListener("scroll", requestUpdate, { passive: true });
+    scroller.addEventListener("scroll", requestUpdate, { passive: true });
     const resize = new ResizeObserver(remeasure);
     resize.observe(strip);
+    resize.observe(scroller);
     const track = strip.querySelector(".work-strip__track");
     if (track) resize.observe(track);
 
@@ -141,7 +187,7 @@ export function WorkShotStrip({ shots, priority = false }: WorkShotStripProps) {
         visible = entries.some((entry) => entry.isIntersecting);
         requestUpdate();
       },
-      { root: null, threshold: 0 },
+      { root: scroller === document.documentElement ? null : scroller, threshold: 0 },
     );
     intersection.observe(strip);
 
@@ -163,6 +209,7 @@ export function WorkShotStrip({ shots, priority = false }: WorkShotStripProps) {
 
     return () => {
       strip.removeEventListener("scroll", requestUpdate);
+      scroller.removeEventListener("scroll", requestUpdate);
       resize.disconnect();
       intersection.disconnect();
       videoObserver.disconnect();
@@ -204,57 +251,61 @@ export function WorkShotStrip({ shots, priority = false }: WorkShotStripProps) {
   if (shots.length === 0) return null;
 
   return (
-    <div
-      ref={stripRef}
-      className="work-strip"
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={endDrag}
-      onPointerCancel={endDrag}
-    >
-      <div className="work-strip__track">
-        {shots.map((shot, index) => {
-          const isVideo = shot.kind === "video";
-          const imgProps = isVideo
-            ? null
-            : getOptimizedImageProps({
-                src: shot.src,
-                widths: SHOT_WIDTHS,
-                sizes: SHOT_SIZES,
-                maxWidth: shot.width,
-                quality: 85,
-              });
+    <div className="work-cylinder-stage">
+      <div ref={stageRef} className="work-cylinder">
+        <div
+          ref={stripRef}
+          className="work-strip"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+        >
+          <div className="work-strip__track">
+            {shots.map((shot, index) => {
+              const isVideo = shot.kind === "video";
+              const imgProps = isVideo
+                ? null
+                : getOptimizedImageProps({
+                    src: shot.src,
+                    widths: SHOT_WIDTHS,
+                    sizes: SHOT_SIZES,
+                    maxWidth: shot.width,
+                    quality: 85,
+                  });
 
-          return (
-            <div className="work-shot-slot" key={`${shot.src}-${index}`}>
-              <figure data-work-shot="" className="work-shot">
-                {isVideo ? (
-                  <video
-                    src={shot.src}
-                    poster={shot.poster}
-                    aria-label={shot.alt}
-                    autoPlay
-                    muted
-                    loop
-                    playsInline
-                    preload="metadata"
-                    draggable={false}
-                  />
-                ) : (
-                  <img
-                    {...imgProps}
-                    alt={shot.alt}
-                    width={shot.width}
-                    height={shot.height}
-                    loading={priority && index < 2 ? "eager" : "lazy"}
-                    decoding="async"
-                    draggable={false}
-                  />
-                )}
-              </figure>
-            </div>
-          );
-        })}
+              return (
+                <div className="work-shot-slot" key={`${shot.src}-${index}`}>
+                  <figure data-work-shot="" className="work-shot">
+                    {isVideo ? (
+                      <video
+                        src={shot.src}
+                        poster={shot.poster}
+                        aria-label={shot.alt}
+                        autoPlay
+                        muted
+                        loop
+                        playsInline
+                        preload="metadata"
+                        draggable={false}
+                      />
+                    ) : (
+                      <img
+                        {...imgProps}
+                        alt={shot.alt}
+                        width={shot.width}
+                        height={shot.height}
+                        loading={priority && index < 2 ? "eager" : "lazy"}
+                        decoding="async"
+                        draggable={false}
+                      />
+                    )}
+                  </figure>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </div>
   );
