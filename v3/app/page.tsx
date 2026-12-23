@@ -13,12 +13,12 @@ export const viewport: Viewport = {
 };
 
 export default function Home() {
-  preload("/pt-init.js?v=3", { as: "script", fetchPriority: "high" });
+  preload("/pt-init.js?v=5", { as: "script", fetchPriority: "high" });
 
   return (
     <>
       <HeroPrototype />
-      <script src="/pt-init.js?v=3" async fetchPriority="high" />
+      <script src="/pt-init.js?v=5" async fetchPriority="high" />
     </>
   );
 }

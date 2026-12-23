@@ -8,6 +8,10 @@
     const app = document.getElementById("app-scroll");
     if (!host || !canvas || !app) return;
     if (app.querySelector('[data-transition-pending="true"]')) return;
+    const lightHome = p === "/";
+    if (lightHome) {
+      host.style.backgroundColor = "#F5F5F5";
+    }
 
   const setMask = (el, v) => {
     el.style.maskImage = v;
@@ -117,7 +121,7 @@
   const TS =
     "precision highp float;varying vec2 vUv;uniform sampler2D previous;uniform vec2 resolution;uniform float revealFromY;uniform float revealToY;uniform float revealRadius;uniform float revealStrength;uniform float waveAmp;uniform float decay;uniform float fade;uniform float time;void main(){vec2 px=vUv*resolution;vec2 flow=vec2(sin(px.y*0.032+time*2.1),cos(px.x*0.028-time*1.7)*0.5+0.7)*0.85;vec2 su=vUv-flow/resolution;float ib=step(0.0,su.y)*step(su.y,1.0);float ph=texture2D(previous,su).r*ib;float rw=(sin(vUv.x*9.0+time*2.4)*0.65+sin(vUv.x*21.0-time*1.8)*0.35)*waveAmp;float yf=revealFromY+rw;float yt=revealToY+rw;float dr=max(max(min(yf,yt)-px.y,px.y-max(yf,yt)),0.0);float rs=revealStrength*exp(-(dr*dr)/(revealRadius*revealRadius));float h=max(ph*decay-fade,0.0)+rs;gl_FragColor=vec4(min(h,1.0),0.0,0.0,1.0);}";
   const CS =
-    "precision highp float;varying vec2 vUv;uniform sampler2D mask;uniform sampler2D trail;uniform vec2 resolution;uniform float time;uniform vec3 background;const vec3 CYAN=vec3(0.0,0.69,0.94);const vec3 YELLOW=vec3(1.0,0.93,0.0);const vec3 GREEN=vec3(0.0,0.62,0.33);const vec3 CORE=vec3(0.0);vec3 heatRamp(float h){vec3 c=mix(background,CYAN,smoothstep(0.01,0.14,h));c=mix(c,YELLOW,smoothstep(0.14,0.34,h));c=mix(c,GREEN,smoothstep(0.34,0.56,h));return mix(c,CORE,smoothstep(0.56,0.85,h));}void main(){float inf=smoothstep(0.0,1.0,texture2D(trail,vUv).r);if(inf<=0.004){gl_FragColor=vec4(0.0);return;}vec2 px=vUv*resolution;float wv=sin(px.x*0.045+time*3.0+sin(px.y*0.035-time*2.2)*2.0);vec2 wp=vec2(sin(px.y*0.06+time*2.4),cos(px.x*0.05-time*2.1))*3.0*inf;vec2 wu=clamp(vUv+wp/resolution,0.0,1.0);vec4 fd=texture2D(mask,wu);float lv=clamp(inf*(0.85+0.25*wv),0.0,1.0)*3.0;float h=mix(fd.r,fd.g,clamp(lv,0.0,1.0));h=mix(h,fd.b,clamp(lv-1.0,0.0,1.0));h=mix(h,fd.a,clamp(lv-2.0,0.0,1.0));h=clamp(h*(1.0+inf*3.5),0.0,1.0);float a=smoothstep(0.01,0.2,inf);gl_FragColor=vec4(heatRamp(h)*a,a);}";
+    "precision highp float;varying vec2 vUv;uniform sampler2D mask;uniform sampler2D trail;uniform vec2 resolution;uniform float time;uniform vec3 background;uniform vec3 core;const vec3 CYAN=vec3(0.0,0.69,0.94);const vec3 YELLOW=vec3(1.0,0.93,0.0);const vec3 GREEN=vec3(0.0,0.62,0.33);vec3 heatRamp(float h){vec3 c=mix(background,CYAN,smoothstep(0.01,0.14,h));c=mix(c,YELLOW,smoothstep(0.14,0.34,h));c=mix(c,GREEN,smoothstep(0.34,0.56,h));return mix(c,core,smoothstep(0.56,0.85,h));}void main(){float inf=smoothstep(0.0,1.0,texture2D(trail,vUv).r);if(inf<=0.004){gl_FragColor=vec4(0.0);return;}vec2 px=vUv*resolution;float wv=sin(px.x*0.045+time*3.0+sin(px.y*0.035-time*2.2)*2.0);vec2 wp=vec2(sin(px.y*0.06+time*2.4),cos(px.x*0.05-time*2.1))*3.0*inf;vec2 wu=clamp(vUv+wp/resolution,0.0,1.0);vec4 fd=texture2D(mask,wu);float lv=clamp(inf*(0.85+0.25*wv),0.0,1.0)*3.0;float h=mix(fd.r,fd.g,clamp(lv,0.0,1.0));h=mix(h,fd.b,clamp(lv-1.0,0.0,1.0));h=mix(h,fd.a,clamp(lv-2.0,0.0,1.0));h=clamp(h*(1.0+inf*3.5),0.0,1.0);float a=smoothstep(0.01,0.2,inf);gl_FragColor=vec4(heatRamp(h)*a,a);}";
 
   const compile = (fs) => {
     const prog = gl.createProgram();
@@ -215,6 +219,7 @@
     }
   };
   const getBg = () => {
+    if (lightHome) return [245 / 255, 245 / 255, 245 / 255];
     const v =
       getComputedStyle(document.documentElement)
         .getPropertyValue("--background-primary")
@@ -818,6 +823,8 @@
       gl.uniform2f(cu("resolution"), w, h);
       gl.uniform1f(cu("time"), tm);
       gl.uniform3f(cu("background"), bg[0], bg[1], bg[2]);
+      if (lightHome) gl.uniform3f(cu("core"), 245 / 255, 245 / 255, 245 / 255);
+      else gl.uniform3f(cu("core"), 0, 0, 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
       if (now - lastAct < 950) {

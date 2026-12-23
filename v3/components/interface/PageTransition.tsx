@@ -180,17 +180,17 @@ uniform float time;
 uniform float maskY;
 uniform float maskFeather;
 uniform vec3 background;
+uniform vec3 core;
 
 const vec3 CYAN = vec3(0.0, 0.69, 0.94);
 const vec3 YELLOW = vec3(1.0, 0.93, 0.0);
 const vec3 GREEN = vec3(0.0, 0.62, 0.33);
-const vec3 CORE = vec3(0.0);
 
 vec3 heatRamp(float h) {
   vec3 color = mix(background, CYAN, smoothstep(0.01, 0.14, h));
   color = mix(color, YELLOW, smoothstep(0.14, 0.34, h));
   color = mix(color, GREEN, smoothstep(0.34, 0.56, h));
-  return mix(color, CORE, smoothstep(0.56, 0.85, h));
+  return mix(color, core, smoothstep(0.56, 0.85, h));
 }
 
 void main() {
@@ -340,7 +340,12 @@ function toRgb(color: string): [number, number, number] {
   return [r / 255, g / 255, b / 255];
 }
 
+function isLightHomeRoute() {
+  return window.location.pathname === "/";
+}
+
 function getBackgroundRgb(): [number, number, number] {
+  if (isLightHomeRoute()) return toRgb("#F5F5F5");
   const value = getComputedStyle(document.documentElement)
     .getPropertyValue("--background-primary")
     .trim();
@@ -1161,6 +1166,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
   const [isPending, startTransition] = useTransition();
   const [phaseState, setPhaseState] = useState<TransitionPhase>("loading");
   const [initialCoverActive, setInitialCoverActive] = useState(true);
+  const lightHomeCover = pathname === "/";
 
   const snapshotHostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1407,6 +1413,10 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         gl.uniform1f(compositeUniform("maskY"), currentMaskGlY);
         gl.uniform1f(compositeUniform("maskFeather"), maskFeather);
         gl.uniform3f(compositeUniform("background"), ...engine.background);
+        const core = isLightHomeRoute()
+          ? ([245 / 255, 245 / 255, 245 / 255] as const)
+          : ([0, 0, 0] as const);
+        gl.uniform3f(compositeUniform("core"), ...core);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
         if (now - lastActive < IDLE_MS) {
@@ -1474,7 +1484,9 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
     const runId = runIdRef.current;
 
     host.style.display = "block";
-    host.style.backgroundColor = "var(--background-primary)";
+    host.style.backgroundColor = isLightHomeRoute()
+      ? "#F5F5F5"
+      : "var(--background-primary)";
     setElementMask(host, "");
     host.replaceChildren();
     setPhase("loading");
@@ -1737,7 +1749,9 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         inert
         suppressHydrationWarning
         className={`fixed inset-0 z-[90] translate-z-0 overflow-hidden ${
-          initialCoverActive ? "bg-background-primary motion-reduce:hidden " : ""
+          initialCoverActive
+            ? `${lightHomeCover ? "bg-[#F5F5F5]" : "bg-background-primary"} motion-reduce:hidden `
+            : ""
         }${isLoading ? "pointer-events-auto" : "pointer-events-none"}`}
       />
       <canvas
