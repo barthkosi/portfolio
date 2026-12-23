@@ -1,0 +1,656 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import {
+  cylinderConstants,
+  layoutStrip,
+  WORK_FALLBACK_ASPECT,
+  WORK_MAX_THETA,
+  WorkGalleryRenderer,
+  type GalleryCardDraw,
+} from "@/lib/work-gallery";
+import type { WorkProject, WorkShot } from "@/lib/work-projects";
+
+const WIDE_QUERY =
+  "(min-width: 1024px) and (orientation: landscape), (min-width: 1200px)";
+const ROLL_MS = 1500;
+const ROLL_DELAY = 40;
+const ROLL_STAGGER = 150;
+
+type RowRuntime = {
+  id: string;
+  shots: WorkShot[];
+  offset: number;
+  velocity: number;
+  aspects: number[];
+  widths: number[];
+  starts: number[];
+  loopLen: number;
+  cardH: number;
+  firstLeft: number;
+  rowTop: number;
+  rowLeft: number;
+  videos: Array<HTMLVideoElement | null>;
+};
+
+type DragState = {
+  rowId: string;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  startOffset: number;
+  lastX: number;
+  lastTime: number;
+  velocity: number;
+  dragging: boolean;
+  touch: boolean;
+};
+
+function clamp(value: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function textureKey(shot: WorkShot) {
+  return shot.src;
+}
+
+function bezierRoll(t: number) {
+  const x = clamp(t, 0, 1);
+  // cubic-bezier(0.22, 0.9, 0.3, 1)
+  const cx = 3 * 0.22;
+  const bx = 3 * (0.3 - 0.22) - cx;
+  const ax = 1 - cx - bx;
+  const cy = 3 * 0.9;
+  const by = 3 * (1 - 0.9) - cy;
+  const ay = 1 - cy - by;
+  let guess = x;
+  for (let i = 0; i < 5; i++) {
+    const current =
+      ((ax * guess + bx) * guess + cx) * guess - x;
+    const slope = (3 * ax * guess + 2 * bx) * guess + cx;
+    if (Math.abs(slope) < 1e-6) break;
+    guess = clamp(guess - current / slope, 0, 1);
+  }
+  return ((ay * guess + by) * guess + cy) * guess;
+}
+
+function cardStart(row: RowRuntime, index: number) {
+  if (row.loopLen <= 0 || row.starts.length === 0) return 0;
+  const wrapped = ((index % row.starts.length) + row.starts.length) % row.starts.length;
+  const loop = Math.floor(index / row.starts.length);
+  return loop * row.loopLen + row.starts[wrapped];
+}
+
+function nearestCardIndex(row: RowRuntime, offset: number) {
+  let best = 0;
+  let bestDist = Infinity;
+  const guess = Math.max(0, Math.round(offset / Math.max(row.loopLen, 1)));
+  for (let loop = Math.max(0, guess - 1); loop <= guess + 2; loop++) {
+    for (let i = 0; i < row.starts.length; i++) {
+      const index = loop * row.starts.length + i;
+      const start = cardStart(row, index);
+      const dist = Math.abs(start - offset);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = index;
+      }
+    }
+  }
+  return best;
+}
+
+export function WorkGallery({ projects }: { projects: WorkProject[] }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const canvasNode = canvasRef.current;
+    const stage = stageRef.current;
+    if (!canvasNode || !stage) return;
+
+    const scroller =
+      document.getElementById("app-scroll") ?? document.documentElement;
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    const wideMedia = window.matchMedia(WIDE_QUERY);
+
+    let disposed = false;
+    let canvas = canvasNode;
+    let renderer: WorkGalleryRenderer | null = null;
+    let frame = 0;
+    let viewW = 1;
+    let viewH = 1;
+    let scrollTop = 0;
+    let rollStart = performance.now();
+    let lastTime = 0;
+    const rows = new Map<string, RowRuntime>();
+    const loading = new Set<string>();
+    let drag: DragState | null = null;
+    let springFrame = 0;
+
+    const readScrollTop = () =>
+      scroller === document.documentElement
+        ? window.scrollY || document.documentElement.scrollTop
+        : scroller.scrollTop;
+
+    const isWide = () => wideMedia.matches;
+
+    const ensureRows = () => {
+      for (const project of projects) {
+        if (rows.has(project.id)) continue;
+        rows.set(project.id, {
+          id: project.id,
+          shots: project.shots,
+          offset: 0,
+          velocity: 0,
+          aspects: project.shots.map((shot) =>
+            shot.width && shot.height
+              ? shot.width / shot.height
+              : WORK_FALLBACK_ASPECT,
+          ),
+          widths: [],
+          starts: [],
+          loopLen: 1,
+          cardH: 0,
+          firstLeft: 0,
+          rowTop: 0,
+          rowLeft: 0,
+          videos: project.shots.map(() => null),
+        });
+      }
+    };
+
+    const measure = () => {
+      if (!renderer) return;
+      const canvasRect = canvas.getBoundingClientRect();
+      viewW = canvas.clientWidth || canvasRect.width || 1;
+      viewH = canvas.clientHeight || canvasRect.height || window.innerHeight;
+      scrollTop = readScrollTop();
+      renderer.resize(viewW, viewH, viewH);
+
+      for (const project of projects) {
+        const row = rows.get(project.id);
+        const section = document.getElementById(`work-${project.slug}`);
+        const hit = section?.querySelector<HTMLElement>("[data-work-hit]");
+        const probe = section?.querySelector<HTMLElement>("[data-work-probe]");
+        if (!row || !section || !hit || !probe) continue;
+        const hitRect = hit.getBoundingClientRect();
+        row.cardH = probe.offsetHeight || hit.clientHeight;
+        row.firstLeft = probe.offsetLeft;
+        row.rowTop = hitRect.top - canvasRect.top + scrollTop;
+        row.rowLeft = hitRect.left - canvasRect.left;
+        const layout = layoutStrip(row.aspects, row.cardH);
+        row.widths = layout.widths;
+        row.starts = layout.starts;
+        row.loopLen = layout.loopLen;
+        row.shots.forEach((shot, index) => {
+          if (shot.kind !== "video") return;
+          const video = section.querySelector<HTMLVideoElement>(
+            `video[data-shot-index="${index}"]`,
+          );
+          row.videos[index] = video;
+        });
+      }
+    };
+
+    const requestDraw = () => {
+      if (frame || disposed) return;
+      frame = window.requestAnimationFrame(draw);
+    };
+
+    const rollAmount = (row: RowRuntime, now: number) => {
+      if (reduceMotion) return 0;
+      const stagger =
+        ROLL_STAGGER * clamp((row.rowTop - scrollTop) / Math.max(viewH, 1), 0, 1);
+      const t = (now - rollStart - ROLL_DELAY - stagger) / ROLL_MS;
+      return 1 - bezierRoll(t);
+    };
+
+    const loadVisibleMedia = (row: RowRuntime) => {
+      const active = renderer;
+      if (!active) return;
+      row.shots.forEach((shot, index) => {
+        const key = textureKey(shot);
+        if (shot.kind === "video") {
+          const video = row.videos[index];
+          if (!video) return;
+          if (video.videoWidth > 0 && video.videoHeight > 0) {
+            const aspect = video.videoWidth / video.videoHeight;
+            if (Math.abs(aspect - row.aspects[index]) > 0.01) {
+              row.aspects[index] = aspect;
+              const layout = layoutStrip(row.aspects, row.cardH);
+              row.widths = layout.widths;
+              row.starts = layout.starts;
+              row.loopLen = layout.loopLen;
+            }
+          }
+          active.uploadVideo(key, video);
+          return;
+        }
+        if (active.hasTexture(key) || loading.has(key)) return;
+        loading.add(key);
+        void active
+          .loadImage(key, key)
+          .then((size) => {
+            if (!size || size.width <= 0 || size.height <= 0) return;
+            const aspect = size.width / size.height;
+            if (Math.abs(aspect - row.aspects[index]) > 0.01) {
+              row.aspects[index] = aspect;
+              const layout = layoutStrip(row.aspects, row.cardH);
+              row.widths = layout.widths;
+              row.starts = layout.starts;
+              row.loopLen = layout.loopLen;
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            loading.delete(key);
+            requestDraw();
+          });
+      });
+    };
+
+    const draw = (now: number) => {
+      frame = 0;
+      if (disposed || !renderer) return;
+      const dt = lastTime === 0 ? 16.67 : clamp(now - lastTime, 1, 34);
+      lastTime = now;
+      scrollTop = readScrollTop();
+      const canvasRect = canvas.getBoundingClientRect();
+      viewW = canvas.clientWidth || canvasRect.width || viewW;
+      viewH = canvas.clientHeight || canvasRect.height || viewH;
+
+      const cards: GalleryCardDraw[] = [];
+      let rolling = false;
+      const wide = isWide();
+      const radius = wide ? 24 : 18;
+
+      for (const project of projects) {
+        const row = rows.get(project.id);
+        if (!row || row.cardH <= 0 || row.widths.length === 0) continue;
+        const section = document.getElementById(`work-${project.slug}`);
+        const hit = section?.querySelector<HTMLElement>("[data-work-hit]");
+        if (hit) {
+          const hitRect = hit.getBoundingClientRect();
+          row.rowTop = hitRect.top - canvasRect.top + scrollTop;
+          row.rowLeft = hitRect.left - canvasRect.left;
+          row.cardH = hit.clientHeight || row.cardH;
+        }
+        const rowBottom = row.rowTop + row.cardH;
+        if (rowBottom < scrollTop - viewH * 0.35 || row.rowTop > scrollTop + viewH * 1.35) {
+          row.videos.forEach((video) => video?.pause());
+          continue;
+        }
+
+        loadVisibleMedia(row);
+        const firstW = row.widths[0] ?? row.cardH * WORK_FALLBACK_ASPECT;
+        const axisX = row.rowLeft + row.firstLeft + firstW / 2;
+        const cyl = cylinderConstants(axisX, viewW, firstW);
+        const roll = rollAmount(row, now);
+        if (roll > 0.001) rolling = true;
+        const rollShift = roll * (cyl.radius * WORK_MAX_THETA + axisX + firstW);
+        const rowOffsetY =
+          viewH / 2 - (row.rowTop - scrollTop + row.cardH / 2);
+        const origin = row.offset + firstW / 2;
+        const minS = -axisX - 2.5 * row.cardH;
+        const maxS = cyl.radius + 2.5 * row.cardH;
+        const firstLoop = Math.max(
+          0,
+          Math.floor((origin + minS) / row.loopLen),
+        );
+        const lastLoop = Math.max(
+          0,
+          Math.floor((origin + maxS) / row.loopLen),
+        );
+
+        let anyVisible = false;
+        for (let loop = firstLoop; loop <= lastLoop; loop++) {
+          for (let index = 0; index < row.shots.length; index++) {
+            const width = row.widths[index];
+            const center =
+              loop * row.loopLen +
+              row.starts[index] +
+              width / 2 -
+              origin +
+              rollShift;
+            if (center + width / 2 < minS || center - width / 2 > maxS) continue;
+            anyVisible = true;
+            const shot = row.shots[index];
+            const key = textureKey(shot);
+            cards.push({
+              centerS: center,
+              width,
+              height: row.cardH,
+              radius,
+              smoothing: 0.6,
+              axisX,
+              rowOffsetY,
+              radiusCyl: cyl.radius,
+              distance: cyl.distance,
+              textureKey: renderer.hasTexture(key) ? key : null,
+            });
+          }
+        }
+
+        row.videos.forEach((video) => {
+          if (!video) return;
+          if (anyVisible && !reduceMotion) void video.play().catch(() => {});
+          else video.pause();
+        });
+      }
+
+      renderer.draw(cards);
+      stage.dataset.renderer = renderer.backend;
+      stage.dataset.webgl = "ready";
+
+      const moving = [...rows.values()].some(
+        (row) => Math.abs(row.velocity) > 0.02 || row.offset < 0,
+      );
+      const videosLive = [...rows.values()].some((row) =>
+        row.videos.some((video) => video && !video.paused && video.readyState >= 2),
+      );
+      if (rolling || moving || drag || videosLive) requestDraw();
+      else lastTime = 0;
+      void dt;
+    };
+
+    const stopSpring = () => {
+      if (springFrame) window.cancelAnimationFrame(springFrame);
+      springFrame = 0;
+    };
+
+    const startMouseInertia = (row: RowRuntime) => {
+      stopSpring();
+      let last = performance.now();
+      const step = (now: number) => {
+        const dt = Math.min((now - last) / 1000, 0.05);
+        last = now;
+        row.offset = Math.max(0, row.offset + row.velocity * dt * 1000);
+        row.velocity *= Math.exp(-5.2 * dt);
+        requestDraw();
+        if (row.offset > 0 && Math.abs(row.velocity) > 0.02) {
+          springFrame = window.requestAnimationFrame(step);
+        } else {
+          row.velocity = 0;
+          springFrame = 0;
+        }
+      };
+      springFrame = window.requestAnimationFrame(step);
+    };
+
+    const startTouchSnap = (row: RowRuntime, velocity: number) => {
+      stopSpring();
+      let index = nearestCardIndex(
+        row,
+        Math.max(0, row.offset + (1000 * velocity) / 5.2),
+      );
+      const targetGuess = cardStart(row, index);
+      if (velocity > 0.25 && targetGuess <= row.offset) index += 1;
+      if (velocity < -0.25 && targetGuess >= row.offset) index -= 1;
+      index = Math.max(0, index);
+      const target = cardStart(row, index);
+      const start = performance.now();
+      const r = row.offset - target;
+      const o = 1000 * velocity + 11 * r;
+      const step = (now: number) => {
+        const t = Math.max(0, now - start) / 1000;
+        const value = (r + o * t) * Math.exp(-11 * t);
+        const settled = t > 0.2 && Math.abs(value) < 0.3;
+        row.offset = settled ? target : Math.max(0, target + value);
+        row.velocity = settled ? 0 : velocity;
+        requestDraw();
+        if (!settled) springFrame = window.requestAnimationFrame(step);
+        else springFrame = 0;
+      };
+      springFrame = window.requestAnimationFrame(step);
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      const hit = (event.target as HTMLElement | null)?.closest<HTMLElement>(
+        "[data-work-hit]",
+      );
+      if (!hit) return;
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      const rowId = hit.dataset.workHit;
+      const row = rowId ? rows.get(rowId) : null;
+      if (!row) return;
+      stopSpring();
+      row.velocity = 0;
+      drag = {
+        rowId: row.id,
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startOffset: row.offset,
+        lastX: event.clientX,
+        lastTime: performance.now(),
+        velocity: 0,
+        dragging: event.pointerType === "mouse",
+        touch: event.pointerType !== "mouse",
+      };
+      if (drag.dragging) hit.setPointerCapture(event.pointerId);
+      hit.classList.add("is-grabbing");
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      const row = rows.get(drag.rowId);
+      if (!row) return;
+      if (!drag.dragging) {
+        const dx = event.clientX - drag.startX;
+        const dy = event.clientY - drag.startY;
+        if (Math.hypot(dx, dy) < 6) return;
+        if (Math.abs(dy) >= Math.abs(dx)) {
+          drag = null;
+          return;
+        }
+        drag.dragging = true;
+        drag.startX = event.clientX;
+        drag.startOffset = row.offset;
+        drag.lastX = event.clientX;
+        drag.lastTime = performance.now();
+        (event.target as HTMLElement | null)?.setPointerCapture?.(event.pointerId);
+      }
+      const now = performance.now();
+      const dt = Math.max(now - drag.lastTime, 1);
+      const dx = event.clientX - drag.lastX;
+      drag.velocity = 0.5 * drag.velocity + 0.5 * (-dx / dt);
+      drag.lastX = event.clientX;
+      drag.lastTime = now;
+      const next = drag.startOffset - (event.clientX - drag.startX);
+      row.offset = next >= 0 ? next : drag.touch ? 0.3 * next : 0;
+      row.velocity = drag.velocity;
+      requestDraw();
+    };
+
+    const onPointerUp = (event: PointerEvent) => {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      const row = rows.get(drag.rowId);
+      const current = drag;
+      drag = null;
+      document
+        .querySelectorAll<HTMLElement>("[data-work-hit]")
+        .forEach((node) => node.classList.remove("is-grabbing"));
+      if (!row || !current.dragging) return;
+      const stale = performance.now() - current.lastTime > 80;
+      const velocity = stale ? 0 : current.velocity;
+      if (current.touch) startTouchSnap(row, velocity);
+      else if (Math.abs(velocity) > 0.08) startMouseInertia(row);
+      else row.velocity = 0;
+      requestDraw();
+    };
+
+    const onWheel = (event: WheelEvent) => {
+      const hit = (event.target as HTMLElement | null)?.closest<HTMLElement>(
+        "[data-work-hit]",
+      );
+      if (!hit) return;
+      const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+      const shift = event.shiftKey && Math.abs(event.deltaY) > 0;
+      if (!horizontal && !shift) return;
+      const row = hit.dataset.workHit ? rows.get(hit.dataset.workHit) : null;
+      if (!row) return;
+      event.preventDefault();
+      stopSpring();
+      const delta = horizontal ? event.deltaX : event.deltaY;
+      row.offset = Math.max(0, row.offset + delta);
+      row.velocity = 0;
+      requestDraw();
+    };
+
+    const onMedia = (event: Event) => {
+      const node = event.target as HTMLImageElement | HTMLVideoElement;
+      const index = Number(node.dataset.shotIndex);
+      const section = node.closest("section");
+      const project = projects.find(
+        (item) => section?.id === `work-${item.slug}`,
+      );
+      const row = project ? rows.get(project.id) : null;
+      if (!row || !Number.isFinite(index)) return;
+      const width =
+        node instanceof HTMLVideoElement ? node.videoWidth : node.naturalWidth;
+      const height =
+        node instanceof HTMLVideoElement ? node.videoHeight : node.naturalHeight;
+      if (width > 0 && height > 0) {
+        row.aspects[index] = width / height;
+        measure();
+      }
+      requestDraw();
+    };
+
+    ensureRows();
+
+    const boot = async () => {
+      try {
+        const forceWebGl2 =
+          new URLSearchParams(window.location.search).get("gl") === "1";
+        const created = await WorkGalleryRenderer.create(canvas, forceWebGl2);
+        if (disposed) {
+          created.renderer.dispose();
+          return;
+        }
+        renderer = created.renderer;
+        canvas = created.canvas;
+        canvasRef.current = canvas;
+      } catch {
+        try {
+          const created = await WorkGalleryRenderer.create(canvas, true);
+          if (disposed) {
+            created.renderer.dispose();
+            return;
+          }
+          renderer = created.renderer;
+          canvas = created.canvas;
+        } catch {
+          stage.dataset.webgl = "fallback";
+          return;
+        }
+      }
+      measure();
+      rollStart = performance.now();
+      requestDraw();
+    };
+
+    void boot();
+
+    const onScroll = () => requestDraw();
+    const resize = new ResizeObserver(() => {
+      measure();
+      requestDraw();
+    });
+    resize.observe(stage);
+    resize.observe(scroller);
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    wideMedia.addEventListener("change", onScroll);
+    stage.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+    stage.addEventListener("wheel", onWheel, { passive: false });
+    stage.querySelectorAll("img, video").forEach((node) => {
+      node.addEventListener("load", onMedia);
+      node.addEventListener("loadedmetadata", onMedia);
+    });
+
+    return () => {
+      disposed = true;
+      stopSpring();
+      if (frame) window.cancelAnimationFrame(frame);
+      resize.disconnect();
+      scroller.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      wideMedia.removeEventListener("change", onScroll);
+      stage.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+      stage.removeEventListener("wheel", onWheel);
+      stage.querySelectorAll("img, video").forEach((node) => {
+        node.removeEventListener("load", onMedia);
+        node.removeEventListener("loadedmetadata", onMedia);
+      });
+      renderer?.dispose();
+    };
+  }, [projects]);
+
+  return (
+    <div ref={stageRef} className="work-gallery" data-webgl="fallback">
+      <canvas
+        ref={canvasRef}
+        className="work-gallery__canvas"
+        aria-hidden="true"
+      />
+      <div className="work-gallery__content">
+        {projects.map((project) => (
+          <section
+            key={project.id}
+            id={`work-${project.slug}`}
+            className="work-project"
+          >
+            <div className="work-project__copy">
+              <h2>{project.title}</h2>
+            </div>
+            <div
+              className="work-strip"
+              data-work-hit={project.id}
+              role="region"
+              aria-roledescription="carousel"
+            >
+              <div
+                className="work-strip__probe"
+                data-work-probe=""
+                aria-hidden="true"
+              />
+              <div className="work-strip__media" aria-hidden="true">
+                {project.shots.map((shot, index) =>
+                  shot.kind === "video" ? (
+                    <video
+                      key={`${shot.src}-${index}`}
+                      data-shot-index={index}
+                      src={`/api/work-texture?src=${encodeURIComponent(shot.src)}`}
+                      muted
+                      loop
+                      playsInline
+                      preload="auto"
+                      crossOrigin="anonymous"
+                    />
+                  ) : (
+                    <img
+                      key={`${shot.src}-${index}`}
+                      data-shot-index={index}
+                      src={`/api/work-texture?src=${encodeURIComponent(shot.src)}`}
+                      alt=""
+                      decoding="async"
+                    />
+                  ),
+                )}
+              </div>
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
