@@ -618,14 +618,19 @@ export class WorkGalleryRenderer {
       : this.glTextures.has(key);
   }
 
-  async loadImage(key: string, src: string) {
-    if (this.hasTexture(key)) return;
+  async loadImage(
+    key: string,
+    src: string,
+  ): Promise<{ width: number; height: number } | null> {
+    if (this.hasTexture(key)) return null;
     const response = await fetch(textureUrl(src));
     if (!response.ok) throw new Error("texture");
     const blob = await response.blob();
     const bitmap = await createImageBitmap(blob);
+    const size = { width: bitmap.width, height: bitmap.height };
     this.uploadSource(key, bitmap, true);
     bitmap.close();
+    return size;
   }
 
   uploadVideo(key: string, video: HTMLVideoElement) {

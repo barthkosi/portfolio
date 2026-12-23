@@ -10,6 +10,10 @@ function allowedMediaUrl(raw: string | null): string | null {
     const url = new URL(raw);
     if (url.protocol !== "https:" || url.hostname !== MEDIA_HOST) return null;
     if (url.username || url.password || url.port) return null;
+    const transformed = url.pathname.match(/^\/cdn-cgi\/image\/[^/]+\/(.+)$/);
+    if (transformed) {
+      url.pathname = `/${transformed[1]}`;
+    }
     return url.toString();
   } catch {
     return null;

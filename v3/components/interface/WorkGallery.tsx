@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { buildTransformedImageUrl } from "@/lib/media";
 import {
   cylinderConstants,
   layoutStrip,
@@ -51,12 +50,8 @@ function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }
 
-function textureImageSrc(src: string) {
-  return buildTransformedImageUrl(src, 1600, 85);
-}
-
 function textureKey(shot: WorkShot) {
-  return shot.kind === "video" ? shot.src : textureImageSrc(shot.src);
+  return shot.src;
 }
 
 function bezierRoll(t: number) {
@@ -237,6 +232,17 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
         loading.add(key);
         void active
           .loadImage(key, key)
+          .then((size) => {
+            if (!size || size.width <= 0 || size.height <= 0) return;
+            const aspect = size.width / size.height;
+            if (Math.abs(aspect - row.aspects[index]) > 0.01) {
+              row.aspects[index] = aspect;
+              const layout = layoutStrip(row.aspects, row.cardH);
+              row.widths = layout.widths;
+              row.starts = layout.starts;
+              row.loopLen = layout.loopLen;
+            }
+          })
           .catch(() => {})
           .finally(() => {
             loading.delete(key);
@@ -634,7 +640,7 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
                     <img
                       key={`${shot.src}-${index}`}
                       data-shot-index={index}
-                      src={`/api/work-texture?src=${encodeURIComponent(textureImageSrc(shot.src))}`}
+                      src={`/api/work-texture?src=${encodeURIComponent(shot.src)}`}
                       alt=""
                       decoding="async"
                     />
