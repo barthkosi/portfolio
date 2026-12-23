@@ -3,7 +3,12 @@
 import * as THREE from "three";
 
 const SEGMENTS = 32;
+const FOV = 40;
 const DEG = Math.PI / 180;
+
+export function cylinderRadius(stripWidth: number) {
+  return Math.max(stripWidth * 0.56, 300);
+}
 
 type Backend = "webgpu" | "webgl2";
 
@@ -38,6 +43,7 @@ export type CylinderView = {
   lean: number;
   cssWidth: number;
   cssHeight: number;
+  contentHeight: number;
   gpu?: GpuState;
   three?: ThreeState;
 };
@@ -114,13 +120,7 @@ const glFragment = /* glsl */ `
   }
   void main() {
     if (uReady < 0.5) discard;
-    float cardAspect = uSize.x / max(uSize.y, 1.0);
     vec2 uv = vUv;
-    if (uTexAspect > cardAspect) {
-      uv.x = (uv.x - 0.5) * (cardAspect / uTexAspect) + 0.5;
-    } else {
-      uv.y = (uv.y - 0.5) * (uTexAspect / cardAspect) + 0.5;
-    }
     vec4 color = texture2D(uMap, uv);
     float dist = roundedBox(vLocal, uSize * 0.5, uRadiusPx);
     float alpha = 1.0 - smoothstep(-1.0, 1.0, dist);
@@ -169,14 +169,7 @@ fn roundedBox(point: vec2f, halfSize: vec2f, radius: f32) -> f32 {
 
 @fragment fn fs(in: VSOut) -> @location(0) vec4f {
   if (u.ready < 0.5) { discard; }
-  let cardAspect = u.size.x / max(u.size.y, 1.0);
-  var uv = in.uv;
-  if (u.texAspect > cardAspect) {
-    uv.x = (uv.x - 0.5) * (cardAspect / u.texAspect) + 0.5;
-  } else {
-    uv.y = (uv.y - 0.5) * (u.texAspect / cardAspect) + 0.5;
-  }
-  var color = textureSample(map, samp, uv);
+  var color = textureSample(map, samp, in.uv);
   let dist = roundedBox(in.local, u.size * 0.5, u.corner);
   let alpha = 1.0 - smoothstep(-1.0, 1.0, dist);
   if (alpha <= 0.01) { discard; }
@@ -270,8 +263,8 @@ function rotationY(deg: number) {
 function cylinderMvp(view: CylinderView) {
   const aspect = view.cssWidth / Math.max(view.cssHeight, 1);
   const distance =
-    view.cssHeight / 2 / Math.tan((32 * DEG) / 2);
-  const proj = perspective(32, aspect, 1, 8000);
+    view.contentHeight / 2 / Math.tan((FOV * DEG) / 2);
+  const proj = perspective(FOV, aspect, 1, 8000);
   const eye = translation(-distance);
   const model = multiply(rotationY(view.lean), rotationX(view.pitch));
   return multiply(proj, multiply(eye, model));
@@ -427,6 +420,7 @@ async function createWebGpuView(
     lean: 0,
     cssWidth: 1,
     cssHeight: 1,
+    contentHeight: 1,
     gpu: {
       device: shared.device,
       context,
@@ -459,7 +453,7 @@ function createWebGl2View(canvas: HTMLCanvasElement): CylinderView {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setPixelRatio(pixelRatio());
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(32, 1, 1, 8000);
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 8000);
   const group = new THREE.Group();
   scene.add(group);
   return {
@@ -471,6 +465,7 @@ function createWebGl2View(canvas: HTMLCanvasElement): CylinderView {
     lean: 0,
     cssWidth: 1,
     cssHeight: 1,
+    contentHeight: 1,
     three: {
       renderer,
       scene,
@@ -530,9 +525,11 @@ export function resizeCylinderView(
   view: CylinderView,
   width: number,
   height: number,
+  contentHeight = height,
 ) {
   view.cssWidth = Math.max(1, width);
   view.cssHeight = Math.max(1, height);
+  view.contentHeight = Math.max(1, contentHeight);
   const dpr = pixelRatio();
   const pixelWidth = Math.max(1, Math.round(view.cssWidth * dpr));
   const pixelHeight = Math.max(1, Math.round(view.cssHeight * dpr));
@@ -545,9 +542,10 @@ export function resizeCylinderView(
   if (view.three) {
     view.three.renderer.setPixelRatio(dpr);
     view.three.renderer.setSize(view.cssWidth, view.cssHeight, false);
+    view.three.camera.fov = FOV;
     view.three.camera.aspect = view.cssWidth / view.cssHeight;
     const distance =
-      view.cssHeight / 2 / Math.tan(THREE.MathUtils.degToRad(32) / 2);
+      view.contentHeight / 2 / Math.tan(THREE.MathUtils.degToRad(FOV) / 2);
     view.three.camera.position.set(0, 0, distance);
     view.three.camera.lookAt(0, 0, 0);
     view.three.camera.updateProjectionMatrix();
