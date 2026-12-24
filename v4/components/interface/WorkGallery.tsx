@@ -121,6 +121,9 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
     let frame = 0;
     let viewW = 1;
     let viewH = 1;
+    let overscan = 0;
+    let canvasH = 1;
+    let stageTop = 0;
     let scrollTop = 0;
     let rollStart = performance.now();
     let lastTime = 0;
@@ -163,11 +166,32 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
 
     const measure = () => {
       if (!renderer) return;
-      const canvasRect = canvas.getBoundingClientRect();
-      viewW = canvas.clientWidth || canvasRect.width || 1;
-      viewH = canvas.clientHeight || canvasRect.height || window.innerHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const scrollerRect =
+        scroller === document.documentElement
+          ? { top: 0 }
+          : scroller.getBoundingClientRect();
+      const stageRect = stage.getBoundingClientRect();
+      viewW = stage.clientWidth || stageRect.width || window.innerWidth || 1;
+      viewH =
+        scroller === document.documentElement
+          ? window.innerHeight
+          : scroller.clientHeight || window.innerHeight;
       scrollTop = readScrollTop();
-      renderer.resize(viewW, viewH, viewH);
+      stageTop = stageRect.top - scrollerRect.top + scrollTop;
+      const maxCanvasH = Math.max(viewH, Math.floor(4096 / dpr));
+      overscan = Math.max(
+        0,
+        Math.min(
+          400,
+          Math.round(viewH * 0.45),
+          Math.floor((maxCanvasH - viewH) / 2),
+        ),
+      );
+      canvasH = viewH + 2 * overscan;
+      canvas.style.height = `${canvasH}px`;
+      canvas.style.transform = `translate3d(0, ${scrollTop - stageTop - overscan}px, 0)`;
+      renderer.resize(viewW, viewH, canvasH);
 
       for (const project of projects) {
         const row = rows.get(project.id);
@@ -178,8 +202,8 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
         const hitRect = hit.getBoundingClientRect();
         row.cardH = probe.offsetHeight || hit.clientHeight;
         row.firstLeft = probe.offsetLeft;
-        row.rowTop = hitRect.top - canvasRect.top + scrollTop;
-        row.rowLeft = hitRect.left - canvasRect.left;
+        row.rowTop = hitRect.top - stageRect.top;
+        row.rowLeft = hitRect.left - stageRect.left;
         const layout = layoutStrip(row.aspects, row.cardH);
         row.widths = layout.widths;
         row.starts = layout.starts;
@@ -199,10 +223,11 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
       frame = window.requestAnimationFrame(draw);
     };
 
-    const rollAmount = (row: RowRuntime, now: number) => {
+    const rollAmount = (row: RowRuntime, now: number, viewportTop: number) => {
       if (reduceMotion) return 0;
       const stagger =
-        ROLL_STAGGER * clamp((row.rowTop - scrollTop) / Math.max(viewH, 1), 0, 1);
+        ROLL_STAGGER *
+        clamp((row.rowTop - viewportTop) / Math.max(viewH, 1), 0, 1);
       const t = (now - rollStart - ROLL_DELAY - stagger) / ROLL_MS;
       return 1 - bezierRoll(t);
     };
@@ -257,28 +282,21 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
       const dt = lastTime === 0 ? 16.67 : clamp(now - lastTime, 1, 34);
       lastTime = now;
       scrollTop = readScrollTop();
-      const canvasRect = canvas.getBoundingClientRect();
-      viewW = canvas.clientWidth || canvasRect.width || viewW;
-      viewH = canvas.clientHeight || canvasRect.height || viewH;
+      const viewportTop = scrollTop - stageTop;
+      canvas.style.transform = `translate3d(0, ${viewportTop - overscan}px, 0)`;
 
       const cards: GalleryCardDraw[] = [];
       let rolling = false;
       const wide = isWide();
       const radius = wide ? 24 : 18;
+      const cullTop = viewportTop - overscan - 120;
+      const cullBottom = viewportTop + viewH + overscan + 120;
 
       for (const project of projects) {
         const row = rows.get(project.id);
         if (!row || row.cardH <= 0 || row.widths.length === 0) continue;
-        const section = document.getElementById(`work-${project.slug}`);
-        const hit = section?.querySelector<HTMLElement>("[data-work-hit]");
-        if (hit) {
-          const hitRect = hit.getBoundingClientRect();
-          row.rowTop = hitRect.top - canvasRect.top + scrollTop;
-          row.rowLeft = hitRect.left - canvasRect.left;
-          row.cardH = hit.clientHeight || row.cardH;
-        }
         const rowBottom = row.rowTop + row.cardH;
-        if (rowBottom < scrollTop - viewH * 0.35 || row.rowTop > scrollTop + viewH * 1.35) {
+        if (rowBottom < cullTop || row.rowTop > cullBottom) {
           row.videos.forEach((video) => video?.pause());
           continue;
         }
@@ -287,11 +305,11 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
         const firstW = row.widths[0] ?? row.cardH * WORK_FALLBACK_ASPECT;
         const axisX = row.rowLeft + row.firstLeft + firstW / 2;
         const cyl = cylinderConstants(axisX, viewW, firstW);
-        const roll = rollAmount(row, now);
+        const roll = rollAmount(row, now, viewportTop);
         if (roll > 0.001) rolling = true;
         const rollShift = roll * (cyl.radius * WORK_MAX_THETA + axisX + firstW);
         const rowOffsetY =
-          viewH / 2 - (row.rowTop - scrollTop + row.cardH / 2);
+          viewH / 2 - (row.rowTop - viewportTop + row.cardH / 2);
         const origin = row.offset + firstW / 2;
         const minS = -axisX - 2.5 * row.cardH;
         const maxS = cyl.radius + 2.5 * row.cardH;
@@ -555,22 +573,29 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
     void boot();
 
     const onScroll = () => requestDraw();
-    const resize = new ResizeObserver(() => {
+    const onResize = () => {
+      measure();
+      requestDraw();
+    };
+    const resize = new ResizeObserver(onResize);
+    resize.observe(stage);
+    resize.observe(scroller);
+    const contentNode = stage.querySelector<HTMLElement>(".work-gallery__content");
+    if (contentNode) resize.observe(contentNode);
+    void document.fonts?.ready.then(() => {
+      if (disposed) return;
       measure();
       requestDraw();
     });
-    resize.observe(stage);
-    resize.observe(scroller);
     scroller.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
-    wideMedia.addEventListener("change", onScroll);
+    window.addEventListener("resize", onResize);
+    wideMedia.addEventListener("change", onResize);
     stage.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("pointercancel", onPointerUp);
     stage.addEventListener("wheel", onWheel, { passive: false });
-    stage.querySelectorAll("img, video").forEach((node) => {
-      node.addEventListener("load", onMedia);
+    stage.querySelectorAll("video").forEach((node) => {
       node.addEventListener("loadedmetadata", onMedia);
     });
 
@@ -580,15 +605,14 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
       if (frame) window.cancelAnimationFrame(frame);
       resize.disconnect();
       scroller.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-      wideMedia.removeEventListener("change", onScroll);
+      window.removeEventListener("resize", onResize);
+      wideMedia.removeEventListener("change", onResize);
       stage.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerUp);
       stage.removeEventListener("wheel", onWheel);
-      stage.querySelectorAll("img, video").forEach((node) => {
-        node.removeEventListener("load", onMedia);
+      stage.querySelectorAll("video").forEach((node) => {
         node.removeEventListener("loadedmetadata", onMedia);
       });
       renderer?.dispose();
@@ -633,18 +657,10 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
                       muted
                       loop
                       playsInline
-                      preload="auto"
+                      preload="metadata"
                       crossOrigin="anonymous"
                     />
-                  ) : (
-                    <img
-                      key={`${shot.src}-${index}`}
-                      data-shot-index={index}
-                      src={`/api/work-texture?src=${encodeURIComponent(shot.src)}`}
-                      alt=""
-                      decoding="async"
-                    />
-                  ),
+                  ) : null,
                 )}
               </div>
             </div>
