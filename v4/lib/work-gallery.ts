@@ -97,7 +97,8 @@ void main() {
   float depth = max(D - cz, 1.0);
   float persp = (zoom * D) / depth;
   float screenX = uViewport.z + cx * persp;
-  float viewY = (flatY + uViewport.w) * persp;
+  float bowY = clamp(uViewport.w, -uCyl.w, uCyl.w);
+  float viewY = uViewport.w + flatY * persp - bowY * (1.0 - persp);
   vec2 ndc = vec2(
     screenX / (uViewport.x * 0.5) - 1.0,
     viewY / (uViewport.y * 0.5)
@@ -201,7 +202,8 @@ const COS_MAX_THETA: f32 = ${COS_MAX_THETA.toFixed(8)};
   let depth = max(D - cz, 1.0);
   let persp = (zoom * D) / depth;
   let screenX = u.viewport.z + cx * persp;
-  let viewY = (flatY + u.viewport.w) * persp;
+  let bowY = clamp(u.viewport.w, -u.cyl.w, u.cyl.w);
+  let viewY = u.viewport.w + flatY * persp - bowY * (1.0 - persp);
   let ndc = vec2f(
     screenX / (u.viewport.x * 0.5) - 1.0,
     viewY / (u.viewport.y * 0.5)
@@ -850,7 +852,7 @@ export class WorkGalleryRenderer {
     out[base + 8] = card.radiusCyl;
     out[base + 9] = card.distance;
     out[base + 10] = 1;
-    out[base + 11] = card.radius;
+    out[base + 11] = this.viewH * 0.5;
     out[base + 12] = card.radius;
     out[base + 13] = card.smoothing;
     out[base + 14] = 1;
@@ -935,7 +937,13 @@ export class WorkGalleryRenderer {
         card.axisX,
         card.rowOffsetY,
       );
-      gl.uniform4f(this.glUniforms.uCyl, card.radiusCyl, card.distance, 1, 1);
+      gl.uniform4f(
+        this.glUniforms.uCyl,
+        card.radiusCyl,
+        card.distance,
+        1,
+        this.viewH * 0.5,
+      );
       gl.uniform4f(this.glUniforms.uStyle, card.radius, card.smoothing, 1, 0);
       gl.uniform1f(this.glUniforms.uHasMedia, texture ? 1 : 0);
       gl.bindTexture(gl.TEXTURE_2D, texture?.texture ?? this.fallbackGl);
