@@ -16,12 +16,6 @@ html:has(.work-prototype) #page-transition-canvas {
   background-color: transparent;
 }
 
-html:has(.work-prototype),
-html:has(.work-prototype) body,
-html:has(.work-prototype) .app-scroll {
-  touch-action: pan-x pan-y;
-}
-
 html:has(.work-prototype) .app-scroll {
   background-color: #f5f5f5;
   scrollbar-gutter: auto;
@@ -129,7 +123,7 @@ html:has(.work-prototype) .app-scroll {
   position: relative;
   height: clamp(140px, min(45vw, 54svh), 280px);
   cursor: grab;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   user-select: none;
 }
 
