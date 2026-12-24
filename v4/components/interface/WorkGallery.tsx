@@ -108,8 +108,6 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
     const stage = stageRef.current;
     if (!canvasNode || !stage) return;
 
-    const scroller =
-      document.getElementById("app-scroll") ?? document.documentElement;
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
@@ -131,11 +129,6 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
     const loading = new Set<string>();
     let drag: DragState | null = null;
     let springFrame = 0;
-
-    const readScrollTop = () =>
-      scroller === document.documentElement
-        ? window.scrollY || document.documentElement.scrollTop
-        : scroller.scrollTop;
 
     const isWide = () => wideMedia.matches;
 
@@ -167,18 +160,13 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
     const measure = () => {
       if (!renderer) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const scrollerRect =
-        scroller === document.documentElement
-          ? { top: 0 }
-          : scroller.getBoundingClientRect();
       const stageRect = stage.getBoundingClientRect();
       viewW = stage.clientWidth || stageRect.width || window.innerWidth || 1;
-      viewH =
-        scroller === document.documentElement
-          ? window.innerHeight
-          : scroller.clientHeight || window.innerHeight;
-      scrollTop = readScrollTop();
-      stageTop = stageRect.top - scrollerRect.top + scrollTop;
+      // Not innerHeight: on iOS that changes with pinch zoom and as the browser
+      // toolbar collapses, and each change would resize and clear the canvas.
+      viewH = document.documentElement.clientHeight || window.innerHeight || 1;
+      scrollTop = window.scrollY;
+      stageTop = stageRect.top + scrollTop;
       const maxCanvasH = Math.max(viewH, Math.floor(4096 / dpr));
       overscan = Math.max(
         0,
@@ -281,7 +269,7 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
       if (disposed || !renderer) return;
       const dt = lastTime === 0 ? 16.67 : clamp(now - lastTime, 1, 34);
       lastTime = now;
-      scrollTop = readScrollTop();
+      scrollTop = window.scrollY;
       const viewportTop = scrollTop - stageTop;
       canvas.style.transform = `translate3d(0, ${viewportTop - overscan}px, 0)`;
 
@@ -579,7 +567,6 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
     };
     const resize = new ResizeObserver(onResize);
     resize.observe(stage);
-    resize.observe(scroller);
     const contentNode = stage.querySelector<HTMLElement>(".work-gallery__content");
     if (contentNode) resize.observe(contentNode);
     void document.fonts?.ready.then(() => {
@@ -587,7 +574,7 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
       measure();
       requestDraw();
     });
-    scroller.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize);
     wideMedia.addEventListener("change", onResize);
     stage.addEventListener("pointerdown", onPointerDown);
@@ -604,7 +591,7 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
       stopSpring();
       if (frame) window.cancelAnimationFrame(frame);
       resize.disconnect();
-      scroller.removeEventListener("scroll", onScroll);
+      window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
       wideMedia.removeEventListener("change", onResize);
       stage.removeEventListener("pointerdown", onPointerDown);
