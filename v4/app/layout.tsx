@@ -102,7 +102,7 @@ export default function RootLayout({
     >
       <body className="antialiased">
         <PageTransitionProvider>
-          <div id="app-scroll" className="app-scroll">
+          <div id="app-scroll">
             {children}
           </div>
         </PageTransitionProvider>

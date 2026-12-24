@@ -61,6 +61,7 @@
     }
     window.removeEventListener("popstate", onAbort);
     hideCover();
+    canvas.style.display = "none";
     if (gl) {
       delTarget(newField);
       newField = null;
