@@ -13,23 +13,21 @@
   *::before,
   *::after {
     -webkit-tap-highlight-color: transparent;
-    touch-action: pan-y;
   }
 
+  /*
+    The document must stay the scroller. iOS 26+ Safari only shows page content
+    behind the status bar and toolbar for document scrolling; an inner scroll
+    container is cut off at their edges.
+  */
   html,
   body {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
     margin: 0;
-    overflow: hidden;
-    overscroll-behavior: none;
+    overscroll-behavior-x: none;
     background-color: var(--background-primary);
     color: #111111;
     color-scheme: light;
     font-family: var(--font-family-body);
-    touch-action: pan-y;
     cursor: url("/cursor.svg") 1 1, auto;
   }
 
@@ -37,19 +35,4 @@
     text-rendering: geometricPrecision;
     font-optical-sizing: auto;
   }
-}
-
-.app-scroll {
-  height: 100%;
-  width: 100%;
-  overflow-x: clip;
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  background-color: var(--background-primary);
-  touch-action: pan-y;
-  -webkit-overflow-scrolling: touch;
-}
-
-.app-scroll[data-scroll-locked="true"] {
-  overflow: hidden;
 }

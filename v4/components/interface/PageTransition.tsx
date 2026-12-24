@@ -1202,6 +1202,15 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
     setInitialCoverActive(false);
   }, []);
 
+  // iOS 26+ Safari paints a solid color behind the status bar for as long as a
+  // full-viewport fixed element is rendered, even a transparent one, so the
+  // canvas may only be displayed while a transition runs.
+  const setCanvasVisible = useCallback((visible: boolean) => {
+    if (canvasRef.current) {
+      canvasRef.current.style.display = visible ? "" : "none";
+    }
+  }, []);
+
   const cleanupTransition = useCallback(() => {
     runIdRef.current += 1;
     preparingSweepRef.current = false;
@@ -1235,8 +1244,9 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
 
+    setCanvasVisible(false);
     setPhase("idle");
-  }, [clearSnapshot, setPhase]);
+  }, [clearSnapshot, setCanvasVisible, setPhase]);
 
   const startSweep = useCallback(
     ({ revealOnly = false }: { revealOnly?: boolean } = {}) => {
@@ -1454,7 +1464,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
       cleanupTransition();
       return;
     }
-    appScroll.scrollTop = 0;
+    window.scrollTo(0, 0);
 
     waitForPageAssets(appScroll)
       .catch(() => {})
@@ -1471,6 +1481,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
       if (snapshotHostRef.current) {
         snapshotHostRef.current.style.display = "none";
       }
+      setCanvasVisible(false);
       return;
     }
 
@@ -1493,6 +1504,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
     const runId = runIdRef.current;
 
     lightHeatRef.current = isLightSurface();
+    setCanvasVisible(true);
     host.style.display = "block";
     host.style.backgroundColor = lightHeatRef.current
       ? "#F5F5F5"
@@ -1717,6 +1729,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
       };
       lightHeatRef.current =
         isLightSurface() || isLightSurface(normalizePath(href));
+      setCanvasVisible(true);
       host.style.display = "block";
       host.style.backgroundColor = lightHeatRef.current
         ? "#F5F5F5"
@@ -1726,6 +1739,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
       host.replaceChildren(frozen);
       frozen.__restoreScroll?.();
       delete frozen.__restoreScroll;
+      host.scrollTop = window.scrollY;
 
       options?.onCovered?.();
 
@@ -1743,7 +1757,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         router.push(href);
       });
     },
-    [cleanupTransition, pathname, router, setPhase],
+    [cleanupTransition, pathname, router, setCanvasVisible, setPhase],
   );
 
   const isLoading = phaseState === "loading";

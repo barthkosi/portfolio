@@ -16,12 +16,6 @@ html:has(.hero-prototype) #page-transition-canvas {
   background-color: transparent;
 }
 
-html:has(.hero-prototype) .app-scroll {
-  overflow: hidden;
-  scrollbar-gutter: auto;
-  background-color: #f5f5f5;
-}
-
 .hero-prototype,
 .hero-prototype * {
   -webkit-tap-highlight-color: transparent;
