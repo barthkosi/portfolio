@@ -22,6 +22,7 @@ export type GalleryCardDraw = {
   smoothing: number;
   axisX: number;
   rowOffsetY: number;
+  bowY: number;
   radiusCyl: number;
   distance: number;
   textureKey: string | null;
@@ -97,8 +98,7 @@ void main() {
   float depth = max(D - cz, 1.0);
   float persp = (zoom * D) / depth;
   float screenX = uViewport.z + cx * persp;
-  float bowY = clamp(uViewport.w, -uCyl.w, uCyl.w);
-  float viewY = uViewport.w + flatY * persp - bowY * (1.0 - persp);
+  float viewY = uViewport.w + flatY * persp - uCyl.w * (1.0 - persp);
   vec2 ndc = vec2(
     screenX / (uViewport.x * 0.5) - 1.0,
     viewY / (uViewport.y * 0.5)
@@ -140,7 +140,7 @@ void main() {
   float aa = max(uStyle.z, 0.75);
   float alpha = 1.0 - smoothstep(-aa, aa, dist);
   if (alpha <= 0.001) discard;
-  vec3 color = vec3(0.9765, 0.9765, 0.9843);
+  vec3 color = vec3(0.9216, 0.9216, 0.9255);
   if (uHasMedia > 0.5) {
     vec2 uv = clamp(vMediaUv, 0.0, 1.0);
     color = texture2D(uMap, uv).rgb;
@@ -202,8 +202,7 @@ const COS_MAX_THETA: f32 = ${COS_MAX_THETA.toFixed(8)};
   let depth = max(D - cz, 1.0);
   let persp = (zoom * D) / depth;
   let screenX = u.viewport.z + cx * persp;
-  let bowY = clamp(u.viewport.w, -u.cyl.w, u.cyl.w);
-  let viewY = u.viewport.w + flatY * persp - bowY * (1.0 - persp);
+  let viewY = u.viewport.w + flatY * persp - u.cyl.w * (1.0 - persp);
   let ndc = vec2f(
     screenX / (u.viewport.x * 0.5) - 1.0,
     viewY / (u.viewport.y * 0.5)
@@ -234,7 +233,7 @@ fn sdSquircleBox(point: vec2f, halfSize: vec2f, radius: f32, smoothing: f32) -> 
   let aa = max(u.style.z, 0.75);
   let alpha = 1.0 - smoothstep(-aa, aa, dist);
   if (alpha <= 0.001) { discard; }
-  var color = vec3f(0.9765, 0.9765, 0.9843);
+  var color = vec3f(0.9216, 0.9216, 0.9255);
   if (u.style.w > 0.5) {
     let uv = clamp(in.mediaUv, vec2f(0.0), vec2f(1.0));
     color = textureSample(map, samp, uv).rgb;
@@ -422,6 +421,19 @@ export function cylinderConstants(axisX: number, viewW: number, firstCardW: numb
   return { k, radius: 2.1 * k, distance: 1.42 * k };
 }
 
+export function uniformCylinder(gutterX: number, viewW: number, cardH: number) {
+  const refW = cardH * FALLBACK_ASPECT;
+  const baseAxisX = gutterX + refW / 2;
+  const cyl = cylinderConstants(baseAxisX, viewW, refW);
+  const leftS = -refW / 2;
+  const theta = leftS / cyl.radius;
+  const cx = cyl.radius * Math.sin(theta);
+  const cz = cyl.radius * (Math.cos(theta) - 1);
+  const persp = cyl.distance / Math.max(cyl.distance - cz, 1);
+  const axisX = gutterX - cx * persp;
+  return { axisX, refW, radius: cyl.radius, distance: cyl.distance };
+}
+
 export function layoutStrip(aspects: number[], cardH: number) {
   const widths = aspects.map((aspect) => cardH * (aspect > 0 ? aspect : FALLBACK_ASPECT));
   const starts: number[] = [];
@@ -526,13 +538,13 @@ export class WorkGalleryRenderer {
       256,
       gpu.device.limits.minUniformBufferOffsetAlignment,
     );
-    this.ensureGpuUniforms(32);
+    this.ensureGpuUniforms(128);
     gpu.device.queue.writeBuffer(this.gpuVertex, 0, this.mesh.vertices);
     gpu.device.queue.writeBuffer(this.gpuIndex, 0, this.mesh.indices);
     this.fallbackGpu = this.createGpuTexture(1, 1, false);
     gpu.device.queue.writeTexture(
       { texture: this.fallbackGpu },
-      new Uint8Array([249, 249, 251, 255]),
+      new Uint8Array([235, 235, 236, 255]),
       { bytesPerRow: 4 },
       [1, 1],
     );
@@ -587,23 +599,25 @@ export class WorkGalleryRenderer {
     this.maxAniso = aniso
       ? Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number)
       : 1;
-    this.fallbackGl = this.createGlTexture(1, 1, new Uint8Array([249, 249, 251, 255]), false);
+    this.fallbackGl = this.createGlTexture(1, 1, new Uint8Array([235, 235, 236, 255]), false);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.disable(gl.DEPTH_TEST);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
   }
 
-  resize(viewW: number, viewH: number, canvasH = viewH) {
+  resize(viewW: number, viewH: number, canvasH = viewH): boolean {
     this.viewW = Math.max(1, viewW);
     this.viewH = Math.max(1, viewH);
     this.canvasH = Math.max(1, canvasH);
     this.dpr = pixelRatio();
     const width = Math.max(1, Math.round(this.viewW * this.dpr));
     const height = Math.max(1, Math.round(this.canvasH * this.dpr));
+    let resized = false;
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width = width;
       this.canvas.height = height;
+      resized = true;
       if (this.contextGpu && this.gpu) {
         this.contextGpu.configure({
           device: this.gpu.device,
@@ -613,6 +627,7 @@ export class WorkGalleryRenderer {
       }
     }
     if (this.gl) this.gl.viewport(0, 0, width, height);
+    return resized;
   }
 
   hasTexture(key: string) {
@@ -852,7 +867,7 @@ export class WorkGalleryRenderer {
     out[base + 8] = card.radiusCyl;
     out[base + 9] = card.distance;
     out[base + 10] = 1;
-    out[base + 11] = this.viewH * 0.5;
+    out[base + 11] = card.bowY;
     out[base + 12] = card.radius;
     out[base + 13] = card.smoothing;
     out[base + 14] = 1;
@@ -942,7 +957,7 @@ export class WorkGalleryRenderer {
         card.radiusCyl,
         card.distance,
         1,
-        this.viewH * 0.5,
+        card.bowY,
       );
       gl.uniform4f(this.glUniforms.uStyle, card.radius, card.smoothing, 1, 0);
       gl.uniform1f(this.glUniforms.uHasMedia, texture ? 1 : 0);

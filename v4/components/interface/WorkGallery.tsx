@@ -2,8 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import {
-  cylinderConstants,
   layoutStrip,
+  uniformCylinder,
   WORK_FALLBACK_ASPECT,
   WORK_MAX_THETA,
   WorkGalleryRenderer,
@@ -124,6 +124,8 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
     let viewH = 1;
     let overscan = 0;
     let canvasH = 1;
+    let canvasOrigin = 0;
+    let hasOrigin = false;
     let stageTop = 0;
     let scrollTop = 0;
     let wide = wideMedia.matches;
@@ -170,8 +172,14 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
       }
     };
 
-    const measure = () => {
-      if (!renderer) return;
+    const setCanvasOrigin = (nextOrigin: number) => {
+      canvasOrigin = Math.round(nextOrigin);
+      hasOrigin = true;
+      canvas.style.transform = `translate3d(0, ${canvasOrigin}px, 0)`;
+    };
+
+    const measure = (): boolean => {
+      if (!renderer) return false;
       wide = wideMedia.matches;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const scrollerRect =
@@ -190,15 +198,16 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
       overscan = Math.max(
         0,
         Math.min(
-          220,
-          Math.round(viewH * 0.25),
+          440,
+          Math.round(viewH * 0.5),
           Math.floor((maxCanvasH - viewH) / 2),
         ),
       );
       canvasH = viewH + 2 * overscan;
       canvas.style.height = `${canvasH}px`;
-      canvas.style.transform = `translate3d(0, ${scrollTop - stageTop - overscan}px, 0)`;
-      renderer.resize(viewW, viewH, canvasH);
+      const viewportTop = scrollTop - stageTop;
+      if (!hasOrigin) setCanvasOrigin(viewportTop - overscan);
+      const resized = renderer.resize(viewW, viewH, canvasH);
 
       for (const project of projects) {
         const row = rows.get(project.id);
@@ -223,6 +232,7 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
           row.videos[index] = video;
         });
       }
+      return resized;
     };
 
     const requestDraw = () => {
@@ -271,13 +281,31 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
       }
     };
 
-    const enqueueImage = (row: RowRuntime, index: number, key: string) => {
+    const enqueueImage = (
+      row: RowRuntime,
+      index: number,
+      key: string,
+      priority = false,
+    ) => {
       if (!renderer || renderer.hasTexture(key) || loading.has(key) || queued.has(key)) {
         return;
       }
       queued.add(key);
-      loadQueue.push({ row, index, key });
+      if (priority) loadQueue.unshift({ row, index, key });
+      else loadQueue.push({ row, index, key });
       pumpLoads();
+    };
+
+    const preloadRemainingRows = () => {
+      for (let r = 0; r < rowList.length; r++) {
+        const row = rowList[r];
+        const limit = Math.min(row.shots.length, 4);
+        for (let i = 0; i < limit; i++) {
+          const shot = row.shots[i];
+          if (shot.kind === "video") continue;
+          enqueueImage(row, i, textureKey(shot), false);
+        }
+      }
     };
 
     const syncVideo = (row: RowRuntime, index: number, key: string) => {
@@ -302,16 +330,28 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
       if (disposed || !renderer) return;
       scrollTop = readScrollTop();
       const viewportTop = scrollTop - stageTop;
-      canvas.style.transform = `translate3d(0, ${viewportTop - overscan}px, 0)`;
+      const recenterMargin = Math.min(140, Math.round(overscan * 0.35));
+      if (
+        !hasOrigin ||
+        overscan === 0 ||
+        viewportTop < canvasOrigin + recenterMargin ||
+        viewportTop + viewH > canvasOrigin + canvasH - recenterMargin
+      ) {
+        setCanvasOrigin(viewportTop - overscan);
+      }
+
+      const canvasCenter = canvasOrigin + canvasH / 2;
+      const viewCenter = viewportTop + viewH / 2;
+      const halfViewH = viewH * 0.5;
+      const viewBottom = viewportTop + viewH;
+      const cullTop = canvasOrigin - 80;
+      const cullBottom = canvasOrigin + canvasH + 80;
 
       cards.length = 0;
       let rolling = false;
       let moving = false;
       let videosLive = false;
       const radius = wide ? 24 : 18;
-      const cullTop = viewportTop - overscan - 80;
-      const cullBottom = viewportTop + viewH + overscan + 80;
-      const viewBottom = viewportTop + viewH;
 
       for (let r = 0; r < rowList.length; r++) {
         const row = rowList[r];
@@ -327,16 +367,16 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
         }
 
         const inViewport = rowBottom >= viewportTop && row.rowTop <= viewBottom;
-        const firstW = row.widths[0] ?? row.cardH * WORK_FALLBACK_ASPECT;
-        const axisX = row.rowLeft + row.firstLeft + firstW / 2;
-        const cyl = cylinderConstants(axisX, viewW, firstW);
+        const gutterX = row.rowLeft + row.firstLeft;
+        const cyl = uniformCylinder(gutterX, viewW, row.cardH);
         const roll = rollAmount(row, now, viewportTop);
         if (roll > 0.001) rolling = true;
-        const rollShift = roll * (cyl.radius * WORK_MAX_THETA + axisX + firstW);
-        const rowOffsetY =
-          viewH / 2 - (row.rowTop - viewportTop + row.cardH / 2);
-        const origin = row.offset + firstW / 2;
-        const minS = -axisX - 2.5 * row.cardH;
+        const rollShift = roll * (cyl.radius * WORK_MAX_THETA + cyl.axisX + cyl.refW);
+        const rowCenter = row.rowTop + row.cardH / 2;
+        const rowOffsetY = canvasCenter - rowCenter;
+        const bowY = clamp(viewCenter - rowCenter, -halfViewH, halfViewH);
+        const origin = row.offset + cyl.refW / 2;
+        const minS = -cyl.axisX - 2.5 * row.cardH;
         const maxS = cyl.radius + 2.5 * row.cardH;
         const preloadMaxS = maxS + row.cardH;
         const firstLoop = Math.max(
@@ -366,7 +406,7 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
             if (shot.kind === "video") {
               if (inViewport) syncVideo(row, index, key);
             } else {
-              enqueueImage(row, index, key);
+              enqueueImage(row, index, key, inViewport);
             }
             if (center - width / 2 > maxS) continue;
             anyVisible = true;
@@ -376,8 +416,9 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
               height: row.cardH,
               radius,
               smoothing: 0.6,
-              axisX,
+              axisX: cyl.axisX,
               rowOffsetY,
+              bowY,
               radiusCyl: cyl.radius,
               distance: cyl.distance,
               textureKey: renderer.hasTexture(key) ? key : null,
@@ -598,22 +639,24 @@ export function WorkGallery({ projects }: { projects: WorkProject[] }) {
       }
       measure();
       rollStart = performance.now();
-      requestDraw();
+      draw(rollStart);
+      preloadRemainingRows();
     };
 
     void boot();
 
-    const onScroll = () => {
-      if (disposed || !renderer) return;
-      if (frame) {
-        window.cancelAnimationFrame(frame);
-        frame = 0;
-      }
-      draw(performance.now());
-    };
+    const onScroll = () => requestDraw();
     const onResize = () => {
-      measure();
-      requestDraw();
+      const resized = measure();
+      if (resized && renderer && !disposed) {
+        if (frame) {
+          window.cancelAnimationFrame(frame);
+          frame = 0;
+        }
+        draw(performance.now());
+      } else {
+        requestDraw();
+      }
     };
     const resize = new ResizeObserver(onResize);
     resize.observe(stage);
