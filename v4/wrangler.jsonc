@@ -35,5 +35,6 @@
       "!/_next/static/*",
       "!/*/_next/static/*"
     ]
-  }
+  },
+  "previews": {}
 }
