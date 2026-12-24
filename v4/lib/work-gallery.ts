@@ -448,6 +448,7 @@ export class WorkGalleryRenderer {
   private gpuVertex: GPUBuffer | null = null;
   private gpuIndex: GPUBuffer | null = null;
   private gpuUniform: GPUBuffer | null = null;
+  private gpuUniformData = new Float32Array(0);
   private gpuUniformCapacity = 0;
   private gpuUniformStride = 256;
   private gpuBind: GPUBindGroup | null = null;
@@ -456,6 +457,7 @@ export class WorkGalleryRenderer {
   private fallbackGl: WebGLTexture | null = null;
   private gpuTextures = new Map<string, GpuTexture>();
   private glTextures = new Map<string, GlTexture>();
+  private videoTimes = new Map<string, number>();
   private maxAniso = 1;
 
   private constructor(
@@ -539,7 +541,6 @@ export class WorkGalleryRenderer {
       alpha: true,
       antialias: true,
       premultipliedAlpha: true,
-      preserveDrawingBuffer: true,
     });
     if (!gl) throw new Error("webgl2");
     const vs = compile(gl, gl.VERTEX_SHADER, glVertex);
@@ -637,23 +638,29 @@ export class WorkGalleryRenderer {
     if (video.readyState < 2 || video.videoWidth < 1 || video.videoHeight < 1) {
       return false;
     }
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const context = canvas.getContext("2d");
-    if (!context) return false;
-    context.drawImage(video, 0, 0);
-    this.uploadSource(key, canvas, false);
+    const time = video.currentTime;
+    if (this.hasTexture(key) && this.videoTimes.get(key) === time) {
+      return false;
+    }
+    this.videoTimes.set(key, time);
+    this.uploadSource(key, video, false);
     return true;
   }
 
   private uploadSource(
     key: string,
-    source: ImageBitmap | HTMLCanvasElement,
+    source: ImageBitmap | HTMLCanvasElement | HTMLVideoElement,
     mipmaps: boolean,
   ) {
     if (this.backend === "webgpu") this.uploadGpu(key, source, mipmaps);
     else this.uploadGl(key, source, mipmaps);
+  }
+
+  private sourceSize(source: ImageBitmap | HTMLCanvasElement | HTMLVideoElement) {
+    if (source instanceof HTMLVideoElement) {
+      return { width: source.videoWidth, height: source.videoHeight };
+    }
+    return { width: source.width, height: source.height };
   }
 
   private createGpuTexture(width: number, height: number, mipmaps: boolean) {
@@ -675,6 +682,9 @@ export class WorkGalleryRenderer {
     if (this.gpuUniform && this.gpuUniformCapacity >= count) return;
     this.gpuUniform?.destroy();
     this.gpuUniformCapacity = Math.max(32, count);
+    this.gpuUniformData = new Float32Array(
+      (this.gpuUniformCapacity * stride) / 4,
+    );
     this.gpuUniform = gpu.device.createBuffer({
       size: this.gpuUniformCapacity * stride,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
@@ -735,12 +745,11 @@ export class WorkGalleryRenderer {
 
   private uploadGpu(
     key: string,
-    source: ImageBitmap | HTMLCanvasElement,
+    source: ImageBitmap | HTMLCanvasElement | HTMLVideoElement,
     mipmaps: boolean,
   ) {
     const gpu = this.gpu!;
-    const width = source.width;
-    const height = source.height;
+    const { width, height } = this.sourceSize(source);
     let entry = this.gpuTextures.get(key);
     if (!entry || entry.width !== width || entry.height !== height) {
       entry?.texture.destroy();
@@ -797,16 +806,17 @@ export class WorkGalleryRenderer {
 
   private uploadGl(
     key: string,
-    source: ImageBitmap | HTMLCanvasElement,
+    source: ImageBitmap | HTMLCanvasElement | HTMLVideoElement,
     mipmaps: boolean,
   ) {
     const gl = this.gl!;
+    const { width, height } = this.sourceSize(source);
     let entry = this.glTextures.get(key);
     if (!entry) {
       entry = {
-        texture: this.createGlTexture(source.width, source.height, null, mipmaps),
-        width: source.width,
-        height: source.height,
+        texture: this.createGlTexture(width, height, null, mipmaps),
+        width,
+        height,
       };
       this.glTextures.set(key, entry);
     }
@@ -814,8 +824,8 @@ export class WorkGalleryRenderer {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
     if (mipmaps) gl.generateMipmap(gl.TEXTURE_2D);
-    entry.width = source.width;
-    entry.height = source.height;
+    entry.width = width;
+    entry.height = height;
   }
 
   draw(cards: GalleryCardDraw[]) {
@@ -823,25 +833,28 @@ export class WorkGalleryRenderer {
     else this.drawGl(cards);
   }
 
-  private writeUniforms(card: GalleryCardDraw, hasMedia: boolean) {
-    const data = new Float32Array(16);
-    data[0] = card.centerS;
-    data[1] = card.width;
-    data[2] = card.height;
-    data[3] = PAD;
-    data[4] = this.viewW;
-    data[5] = this.canvasH;
-    data[6] = card.axisX;
-    data[7] = card.rowOffsetY;
-    data[8] = card.radiusCyl;
-    data[9] = card.distance;
-    data[10] = 1;
-    data[11] = card.radius;
-    data[12] = card.radius;
-    data[13] = card.smoothing;
-    data[14] = 1;
-    data[15] = hasMedia ? 1 : 0;
-    return data;
+  private fillUniforms(
+    out: Float32Array,
+    base: number,
+    card: GalleryCardDraw,
+    hasMedia: boolean,
+  ) {
+    out[base] = card.centerS;
+    out[base + 1] = card.width;
+    out[base + 2] = card.height;
+    out[base + 3] = PAD;
+    out[base + 4] = this.viewW;
+    out[base + 5] = this.canvasH;
+    out[base + 6] = card.axisX;
+    out[base + 7] = card.rowOffsetY;
+    out[base + 8] = card.radiusCyl;
+    out[base + 9] = card.distance;
+    out[base + 10] = 1;
+    out[base + 11] = card.radius;
+    out[base + 12] = card.radius;
+    out[base + 13] = card.smoothing;
+    out[base + 14] = 1;
+    out[base + 15] = hasMedia ? 1 : 0;
   }
 
   private drawGpu(cards: GalleryCardDraw[]) {
@@ -854,6 +867,29 @@ export class WorkGalleryRenderer {
     this.ensureGpuUniforms(Math.max(cards.length, 1));
     if (!this.gpuUniform) return;
     if (!this.gpuBind) this.gpuBind = this.gpuBindGroup(this.fallbackGpu);
+    const floatsPerCard = this.gpuUniformStride / 4;
+    for (let index = 0; index < cards.length; index++) {
+      const card = cards[index];
+      const texture = card.textureKey ? this.gpuTextures.get(card.textureKey) : null;
+      if (texture && !texture.bindGroup) {
+        texture.bindGroup = this.gpuBindGroup(texture.texture);
+      }
+      this.fillUniforms(
+        this.gpuUniformData,
+        index * floatsPerCard,
+        card,
+        Boolean(texture),
+      );
+    }
+    if (cards.length > 0) {
+      gpu.device.queue.writeBuffer(
+        this.gpuUniform,
+        0,
+        this.gpuUniformData.buffer,
+        0,
+        cards.length * this.gpuUniformStride,
+      );
+    }
     const encoder = gpu.device.createCommandEncoder();
     const pass = encoder.beginRenderPass({
       colorAttachments: [
@@ -868,21 +904,13 @@ export class WorkGalleryRenderer {
     pass.setPipeline(gpu.pipeline);
     pass.setVertexBuffer(0, this.gpuVertex);
     pass.setIndexBuffer(this.gpuIndex, "uint16");
-    cards.forEach((card, index) => {
+    for (let index = 0; index < cards.length; index++) {
+      const card = cards[index];
       const texture = card.textureKey ? this.gpuTextures.get(card.textureKey) : null;
-      if (texture && !texture.bindGroup) {
-        texture.bindGroup = this.gpuBindGroup(texture.texture);
-      }
-      const hasMedia = Boolean(texture);
       const offset = index * this.gpuUniformStride;
-      gpu.device.queue.writeBuffer(
-        this.gpuUniform!,
-        offset,
-        this.writeUniforms(card, hasMedia),
-      );
-      pass.setBindGroup(0, texture?.bindGroup ?? this.gpuBind!, [offset]);
+      pass.setBindGroup(0, texture?.bindGroup ?? this.gpuBind, [offset]);
       pass.drawIndexed(this.mesh.indices.length);
-    });
+    }
     pass.end();
     gpu.device.queue.submit([encoder.finish()]);
   }
@@ -899,10 +927,15 @@ export class WorkGalleryRenderer {
     gl.activeTexture(gl.TEXTURE0);
     for (const card of cards) {
       const texture = card.textureKey ? this.glTextures.get(card.textureKey) : null;
-      const data = this.writeUniforms(card, Boolean(texture));
-      gl.uniform4f(this.glUniforms.uCard, data[0], data[1], data[2], data[3]);
-      gl.uniform4f(this.glUniforms.uViewport, data[4], data[5], data[6], data[7]);
-      gl.uniform4f(this.glUniforms.uCyl, data[8], data[9], data[10], 1);
+      gl.uniform4f(this.glUniforms.uCard, card.centerS, card.width, card.height, PAD);
+      gl.uniform4f(
+        this.glUniforms.uViewport,
+        this.viewW,
+        this.canvasH,
+        card.axisX,
+        card.rowOffsetY,
+      );
+      gl.uniform4f(this.glUniforms.uCyl, card.radiusCyl, card.distance, 1, 1);
       gl.uniform4f(this.glUniforms.uStyle, card.radius, card.smoothing, 1, 0);
       gl.uniform1f(this.glUniforms.uHasMedia, texture ? 1 : 0);
       gl.bindTexture(gl.TEXTURE_2D, texture?.texture ?? this.fallbackGl);
