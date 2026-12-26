@@ -540,6 +540,17 @@ function drawScreenMask(
 
   ctx.scale(scale, scale);
 
+  // Homepage hero is a sparse light canvas. The composite shader paints the
+  // sweep wherever the mask field is non-zero; with only the intro text and
+  // star in the mask, empty #F5F5F5 areas stay cold. /work lights titles and
+  // chrome spread down the viewport, so the same wave reads as full-page.
+  // A faint full-viewport field lets the homepage sweep cover empty canvas
+  // while text still reaches the saturated core of the heat ramp.
+  if (root.querySelector(".hero-prototype")) {
+    ctx.fillStyle = "rgba(255, 255, 255, 0.008)";
+    ctx.fillRect(0, 0, width, height);
+  }
+
   const occluders: Occluder[] = [];
   for (const header of root.querySelectorAll("header")) {
     const style = getComputedStyle(header);
