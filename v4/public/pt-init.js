@@ -355,6 +355,11 @@
     if (!ctx) return sf;
     ctx.scale(sc, sc);
 
+    if (app.querySelector(".hero-prototype")) {
+      ctx.fillStyle = "rgba(255,255,255,0.008)";
+      ctx.fillRect(0, 0, w, h);
+    }
+
     const occs = [];
     for (const hd of app.querySelectorAll("header")) {
       const st = getComputedStyle(hd);
